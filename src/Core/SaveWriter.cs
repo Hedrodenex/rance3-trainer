@@ -186,7 +186,7 @@ namespace R3Trainer.Core
                     : desiredBytes;
                 WriteAndFlush(rollbackTemp, rollbackBytes);
                 ValidateBytes(File.ReadAllBytes(rollbackTemp), "回滚存档");
-                File.Replace(rollbackTemp, fullPath, null);
+                ReplaceForRestore(rollbackTemp, fullPath, null);
             }
             catch
             {

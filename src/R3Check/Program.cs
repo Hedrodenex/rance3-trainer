@@ -22,6 +22,29 @@ namespace R3Trainer.Check
         }
     }
 
+    internal sealed class ParsedArguments
+    {
+        public string Command { get; private set; }
+        public IList<string> Positionals { get; private set; }
+        public int MaxChanges { get; private set; }
+        public int PageNumber { get; private set; }
+        public bool ShowHelp { get; private set; }
+
+        internal ParsedArguments(
+            string command,
+            IList<string> positionals,
+            int maxChanges,
+            int pageNumber,
+            bool showHelp)
+        {
+            Command = command;
+            Positionals = new List<string>(positionals).AsReadOnly();
+            MaxChanges = maxChanges;
+            PageNumber = pageNumber;
+            ShowHelp = showHelp;
+        }
+    }
+
     internal static class Program
     {
         private static readonly CandidateVariable[] Candidates =
@@ -84,24 +107,41 @@ namespace R3Trainer.Check
 
         private static int Main(string[] args)
         {
-            if (args.Length == 0)
+            ParsedArguments parsed;
+            string error;
+            if (!TryParseArguments(args, out parsed, out error))
             {
+                Console.Error.WriteLine("参数错误：" + error);
                 PrintUsage();
                 return 2;
+            }
+            if (parsed.ShowHelp)
+            {
+                PrintUsage();
+                return 0;
             }
 
             try
             {
-                if (args[0] == "--selftest")
+                if (parsed.Command == "--selftest")
                     return RunSelfTest();
-                if (args[0] == "inspect" && args.Length == 2)
-                    return Inspect(args[1]);
-                if (args[0] == "roundtrip" && args.Length == 2)
-                    return RoundTrip(args[1]);
-                if (args[0] == "diff" && (args.Length == 3 || args.Length == 5))
-                    return Diff(args);
-                if (args[0] == "nonzero" && (args.Length == 2 || args.Length == 3))
-                    return NonZero(args);
+                if (parsed.Command == "inspect")
+                    return Inspect(parsed.Positionals[0]);
+                if (parsed.Command == "roundtrip")
+                    return RoundTrip(parsed.Positionals[0]);
+                if (parsed.Command == "diff")
+                {
+                    return Diff(
+                        parsed.Positionals[0],
+                        parsed.Positionals[1],
+                        parsed.MaxChanges);
+                }
+                if (parsed.Command == "nonzero")
+                {
+                    return NonZero(
+                        parsed.Positionals[0],
+                        parsed.PageNumber);
+                }
 
                 PrintUsage();
                 return 2;
@@ -111,6 +151,191 @@ namespace R3Trainer.Check
                 Console.Error.WriteLine("FAILED: " + ex.Message);
                 return 1;
             }
+        }
+
+        private static bool TryParseArguments(
+            string[] args,
+            out ParsedArguments parsed,
+            out string error)
+        {
+            parsed = null;
+            error = String.Empty;
+            if (args == null || args.Length == 0)
+            {
+                error = "缺少命令。";
+                return false;
+            }
+
+            string command = null;
+            List<string> positionals = new List<string>();
+            bool endOfOptions = false;
+            bool showHelp = false;
+            bool maxSpecified = false;
+            int maxChanges = 200;
+            int pageNumber = -1;
+
+            for (int index = 0; index < args.Length; index++)
+            {
+                string argument = args[index];
+                if (argument == null)
+                {
+                    error = "参数不能为空。";
+                    return false;
+                }
+
+                if (!endOfOptions)
+                {
+                    if (argument == "--")
+                    {
+                        endOfOptions = true;
+                        continue;
+                    }
+                    if (argument == "--help" || argument == "-h")
+                    {
+                        showHelp = true;
+                        continue;
+                    }
+                    if (argument == "--selftest" && command == null)
+                    {
+                        command = argument;
+                        continue;
+                    }
+                    if (argument == "--max" ||
+                        argument.StartsWith("--max=", StringComparison.Ordinal))
+                    {
+                        if (maxSpecified)
+                        {
+                            error = "重复指定 --max。";
+                            return false;
+                        }
+
+                        string valueText;
+                        if (argument == "--max")
+                        {
+                            if (index + 1 >= args.Length)
+                            {
+                                error = "--max 缺少值。";
+                                return false;
+                            }
+                            valueText = args[++index];
+                        }
+                        else
+                        {
+                            valueText = argument.Substring("--max=".Length);
+                        }
+
+                        if (String.IsNullOrEmpty(valueText) ||
+                            !Int32.TryParse(
+                                valueText,
+                                NumberStyles.None,
+                                CultureInfo.InvariantCulture,
+                                out maxChanges) ||
+                            maxChanges <= 0)
+                        {
+                            error = "--max 必须是正整数。";
+                            return false;
+                        }
+                        maxSpecified = true;
+                        continue;
+                    }
+                    if (argument.StartsWith("--", StringComparison.Ordinal))
+                    {
+                        error = "未知选项：" + argument;
+                        return false;
+                    }
+                }
+
+                if (command == null)
+                    command = argument;
+                else
+                    positionals.Add(argument);
+            }
+
+            if (showHelp)
+            {
+                parsed = new ParsedArguments(String.Empty, positionals, 200, -1, true);
+                return true;
+            }
+            if (String.IsNullOrEmpty(command))
+            {
+                error = "缺少命令。";
+                return false;
+            }
+
+            if (command == "--selftest")
+            {
+                if (maxSpecified)
+                {
+                    error = "--selftest 不接受 --max。";
+                    return false;
+                }
+                if (positionals.Count != 0)
+                {
+                    error = "--selftest 不接受额外参数。";
+                    return false;
+                }
+            }
+            else if (command == "inspect" || command == "roundtrip")
+            {
+                if (maxSpecified)
+                {
+                    error = command + " 不接受 --max。";
+                    return false;
+                }
+                if (positionals.Count != 1)
+                {
+                    error = command + " 需要一个存档路径。";
+                    return false;
+                }
+            }
+            else if (command == "nonzero")
+            {
+                if (maxSpecified)
+                {
+                    error = "nonzero 不接受 --max。";
+                    return false;
+                }
+                if (positionals.Count < 1 || positionals.Count > 2)
+                {
+                    error = "nonzero 需要一个存档路径和可选页号。";
+                    return false;
+                }
+                if (positionals.Count == 2)
+                {
+                    if (!Int32.TryParse(
+                        positionals[1],
+                        NumberStyles.None,
+                        CultureInfo.InvariantCulture,
+                        out pageNumber) ||
+                        pageNumber < 0 ||
+                        pageNumber > 255)
+                    {
+                        error = "页号必须是 0 到 255 的整数。";
+                        return false;
+                    }
+                }
+            }
+            else if (command == "diff")
+            {
+                if (positionals.Count != 2)
+                {
+                    error = "diff 需要两个存档路径。";
+                    return false;
+                }
+            }
+            else
+            {
+                error = "未知命令：" + command;
+                return false;
+            }
+
+            parsed = new ParsedArguments(
+                command,
+                positionals,
+                maxChanges,
+                pageNumber,
+                false);
+            return true;
         }
 
         private static int Inspect(string path)
@@ -174,14 +399,11 @@ namespace R3Trainer.Check
             return 0;
         }
 
-        private static int NonZero(string[] args)
+        private static int NonZero(string path, int pageNumber)
         {
-            SaveContainer save = SaveContainer.Load(args[1]);
-            int pageNumber = 0;
-            if (args.Length == 3 && !Int32.TryParse(args[2], NumberStyles.None, CultureInfo.InvariantCulture, out pageNumber))
-                throw new ArgumentException("页号必须是非负整数。");
-            if (pageNumber < 0 || pageNumber > 255)
-                throw new ArgumentOutOfRangeException("pageNumber", "页号必须位于 0..255。");
+            SaveContainer save = SaveContainer.Load(path);
+            if (pageNumber < 0)
+                pageNumber = 0;
 
             SavePageInfo page;
             if (!save.TryGetPage(pageNumber, out page))
@@ -205,21 +427,10 @@ namespace R3Trainer.Check
             return 0;
         }
 
-        private static int Diff(string[] args)
+        private static int Diff(string leftPath, string rightPath, int maxChanges)
         {
-            int maxChanges = 200;
-            if (args.Length == 5)
-            {
-                if (args[3] != "--max" ||
-                    !Int32.TryParse(args[4], NumberStyles.None, CultureInfo.InvariantCulture, out maxChanges) ||
-                    maxChanges <= 0)
-                {
-                    throw new ArgumentException("可选参数形式为 --max 正整数。");
-                }
-            }
-
-            SaveContainer left = SaveContainer.Load(args[1]);
-            SaveContainer right = SaveContainer.Load(args[2]);
+            SaveContainer left = SaveContainer.Load(leftPath);
+            SaveContainer right = SaveContainer.Load(rightPath);
             Console.WriteLine("leftFormat=" + left.Format);
             Console.WriteLine("rightFormat=" + right.Format);
             Console.WriteLine("leftScene=" + left.ScenePage + ":" + left.SceneIndex);
@@ -358,12 +569,183 @@ namespace R3Trainer.Check
                 int stringOffset = ReadInt32(value, SaveContainer.StringVarsOffset);
                 WriteInt32(value, stringOffset + 4, 2);
             }, "字符串数量不匹配");
+            ExpectInvalid(valid, delegate(byte[] value)
+            {
+                WriteInt32(value, SaveContainer.StackInfoOffset, Int32.MaxValue);
+            }, "极端调用栈偏移");
+            ExpectInvalid(valid, delegate(byte[] value)
+            {
+                WriteInt32(value, SaveContainer.StackInfoOffset, SaveContainer.HeaderSize);
+                WriteInt32(value, SaveContainer.HeaderSize, Int32.MaxValue);
+            }, "极端调用栈长度");
+            ExpectInvalid(valid, delegate(byte[] value)
+            {
+                int stringOffset = ReadInt32(value, SaveContainer.StringVarsOffset);
+                WriteInt32(value, stringOffset, Int32.MaxValue);
+            }, "极端字符串区长度");
+            ExpectInvalid(valid, delegate(byte[] value)
+            {
+                int pageOffset = ReadInt32(value, SaveContainer.VarSysOffset);
+                WriteInt32(value, pageOffset, Int32.MaxValue - 1);
+            }, "极端变量页长度");
+            ExpectInvalid(valid, delegate(byte[] value)
+            {
+                WriteInt32(value, SaveContainer.VarSysOffset, Int32.MaxValue);
+            }, "极端变量页偏移");
+            ExpectInvalid(valid, delegate(byte[] value)
+            {
+                int stringOffset = ReadInt32(value, SaveContainer.StringVarsOffset);
+                WriteInt32(value, SaveContainer.StackInfoOffset, stringOffset);
+            }, "调用栈与字符串区重叠");
 
+            RunCliParserSelfTests();
             Console.WriteLine("parser=OK");
             Console.WriteLine("byteIsolation=OK");
             Console.WriteLine("malformedInputs=OK");
+            Console.WriteLine("cliParser=OK");
             Console.WriteLine("selftest=OK");
             return 0;
+        }
+
+        private static void RunCliParserSelfTests()
+        {
+            AssertDiffParse(
+                new[] { "diff", "left.asd", "right.asd" },
+                200,
+                "left.asd",
+                "right.asd");
+            AssertDiffParse(
+                new[] { "diff", "left.asd", "right.asd", "--max", "5" },
+                5,
+                "left.asd",
+                "right.asd");
+            AssertDiffParse(
+                new[] { "diff", "--max", "5", "left.asd", "right.asd" },
+                5,
+                "left.asd",
+                "right.asd");
+            AssertDiffParse(
+                new[] { "diff", "left.asd", "--max", "5", "right.asd" },
+                5,
+                "left.asd",
+                "right.asd");
+            AssertDiffParse(
+                new[] { "--max", "5", "diff", "left.asd", "right.asd" },
+                5,
+                "left.asd",
+                "right.asd");
+            AssertDiffParse(
+                new[] { "diff", "--max=5", "left.asd", "right.asd" },
+                5,
+                "left.asd",
+                "right.asd");
+            AssertDiffParse(
+                new[] { "diff", "--", "left.asd", "--right.asd" },
+                200,
+                "left.asd",
+                "--right.asd");
+
+            ParsedArguments parsed;
+            string error;
+            if (!TryParseArguments(
+                new[] { "nonzero", "save.asd", "7" },
+                out parsed,
+                out error) ||
+                parsed.Command != "nonzero" ||
+                parsed.PageNumber != 7 ||
+                parsed.Positionals.Count != 2)
+            {
+                throw new InvalidDataException("参数解析未识别 nonzero 页号：" + error);
+            }
+            if (!TryParseArguments(
+                new[] { "diff", "--help" },
+                out parsed,
+                out error) ||
+                !parsed.ShowHelp)
+            {
+                throw new InvalidDataException("参数解析未识别 --help。");
+            }
+            if (!TryParseArguments(
+                new[] { "--selftest" },
+                out parsed,
+                out error) ||
+                parsed.Command != "--selftest")
+            {
+                throw new InvalidDataException("参数解析未识别 --selftest。");
+            }
+
+            ExpectParseFailure(new string[0], "缺少命令");
+            ExpectParseFailure(new[] { "unknown" }, "未知命令");
+            ExpectParseFailure(new[] { "inspect" }, "缺少存档");
+            ExpectParseFailure(
+                new[] { "inspect", "save.asd", "extra" },
+                "多余位置参数");
+            ExpectParseFailure(
+                new[] { "inspect", "save.asd", "--max", "5" },
+                "inspect 禁止 --max");
+            ExpectParseFailure(
+                new[] { "diff", "left.asd" },
+                "diff 缺少右侧存档");
+            ExpectParseFailure(
+                new[] { "diff", "left.asd", "right.asd", "--max", "0" },
+                "零 --max");
+            ExpectParseFailure(
+                new[] { "diff", "left.asd", "right.asd", "--max", "-1" },
+                "负 --max");
+            ExpectParseFailure(
+                new[] { "diff", "left.asd", "right.asd", "--max" },
+                "缺少 --max 值");
+            ExpectParseFailure(
+                new[]
+                {
+                    "diff", "left.asd", "right.asd", "--max", "5", "--max", "6"
+                },
+                "重复 --max");
+            ExpectParseFailure(
+                new[] { "diff", "left.asd", "right.asd", "--bogus" },
+                "未知选项");
+            ExpectParseFailure(
+                new[] { "nonzero", "save.asd", "256" },
+                "页号越界");
+            ExpectParseFailure(
+                new[] { "nonzero", "save.asd", "abc" },
+                "非数字页号");
+            ExpectParseFailure(
+                new[] { "--selftest", "extra" },
+                "--selftest 额外参数");
+            ExpectParseFailure(
+                new[] { "--selftest", "--max", "5" },
+                "--selftest 非法选项");
+        }
+
+        private static void AssertDiffParse(
+            string[] args,
+            int expectedMax,
+            string expectedLeft,
+            string expectedRight)
+        {
+            ParsedArguments parsed;
+            string error;
+            if (!TryParseArguments(args, out parsed, out error))
+                throw new InvalidDataException("diff 参数解析失败：" + error);
+            if (parsed.Command != "diff" ||
+                parsed.Positionals.Count != 2 ||
+                parsed.Positionals[0] != expectedLeft ||
+                parsed.Positionals[1] != expectedRight ||
+                parsed.MaxChanges != expectedMax)
+            {
+                throw new InvalidDataException("diff 参数顺序或 --max 结果不稳定。");
+            }
+        }
+
+        private static void ExpectParseFailure(string[] args, string name)
+        {
+            ParsedArguments parsed;
+            string error;
+            if (TryParseArguments(args, out parsed, out error))
+                throw new InvalidDataException("参数解析应当拒绝：" + name);
+            if (String.IsNullOrEmpty(error))
+                throw new InvalidDataException("参数解析拒绝时未提供原因：" + name);
         }
 
         private static byte[] BuildSyntheticSave(SaveFormat format)
@@ -528,6 +910,8 @@ namespace R3Trainer.Check
             Console.WriteLine("  R3Check roundtrip <save.asd>");
             Console.WriteLine("  R3Check nonzero <save.asd> [page]");
             Console.WriteLine("  R3Check diff <left.asd> <right.asd> [--max N]");
+            Console.WriteLine("  选项 --max N / --max=N 可位于命令和路径之间，-- 结束选项解析");
+            Console.WriteLine("  R3Check --help");
         }
     }
 }

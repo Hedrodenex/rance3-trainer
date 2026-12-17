@@ -11,7 +11,9 @@ namespace R3Trainer.UI
 {
     internal sealed class TrainerForm : Form
     {
-        private const string AppVersion = "0.3.0";
+        private const string AppVersion = "1.0.0";
+        internal const MessageBoxDefaultButton DestructiveDefaultButton =
+            MessageBoxDefaultButton.Button2;
         private readonly Timer processTimer;
         private readonly Dictionary<R3CharacterId, R3CharacterDraft> characterDrafts =
             new Dictionary<R3CharacterId, R3CharacterDraft>();
@@ -1111,7 +1113,7 @@ namespace R3Trainer.UI
                     "数值边界警告",
                     MessageBoxButtons.YesNo,
                     MessageBoxIcon.Warning,
-                    MessageBoxDefaultButton.Button2);
+                    DestructiveDefaultButton);
                 if (warningAnswer != DialogResult.Yes)
                     return;
             }
@@ -1171,11 +1173,11 @@ namespace R3Trainer.UI
 
             DialogResult answer = MessageBox.Show(
                 this,
-                "用 .bak 备份覆盖当前存档？\r\n\r\n恢复前会先把当前状态另存为 .before-restore.bak。",
+                "用 .bak 备份覆盖当前存档？\r\n\r\n恢复前会先把当前状态另存为历史快照和 .before-restore.bak。",
                 "恢复上一份存档",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Warning,
-                MessageBoxDefaultButton.Button2);
+                DestructiveDefaultButton);
             if (answer != DialogResult.Yes)
                 return;
 
@@ -1396,7 +1398,7 @@ namespace R3Trainer.UI
                     "恢复快照",
                     MessageBoxButtons.YesNo,
                     MessageBoxIcon.Warning,
-                    MessageBoxDefaultButton.Button2);
+                    DestructiveDefaultButton);
                 if (answer != DialogResult.Yes)
                     return;
 

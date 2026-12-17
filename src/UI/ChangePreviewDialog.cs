@@ -36,7 +36,7 @@ namespace R3Trainer.UI
             info.Dock = DockStyle.Fill;
             info.Text = "将写入：" + System.IO.Path.GetFileName(savePath)
                 + "\r\n共 " + changes.Count.ToString()
-                + " 项改动。确认后自动生成 .bak，并通过临时文件和原子替换写入。";
+                + " 项改动。确认后自动生成 .bak 与历史快照，并通过临时文件和原子替换写入。";
             root.Controls.Add(info, 0, 0);
 
             ListView list = new ListView();

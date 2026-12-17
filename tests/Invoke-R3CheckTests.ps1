@@ -23,7 +23,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "R3Check 自检失败：$($output -join [Environment]::NewLine)"
 }
 $text = $output | Out-String
-foreach ($expected in 'parser=OK', 'byteIsolation=OK', 'malformedInputs=OK', 'selftest=OK') {
+foreach ($expected in 'parser=OK', 'byteIsolation=OK', 'malformedInputs=OK', 'cliParser=OK', 'selftest=OK') {
     if ($text -notmatch ('(?m)^' + [regex]::Escape($expected) + '\r?$')) {
         throw "自检输出缺少：$expected"
     }
@@ -91,6 +91,40 @@ try {
         $diffText -notmatch '(?m)^differences=1\r?$') {
         throw "diff 命令失败：$diffText"
     }
+
+    $diffVariants = @(
+        @('diff', '--max', '5', $leftPath, $rightPath),
+        @('diff', $leftPath, '--max', '5', $rightPath),
+        @('diff', '--max=5', $leftPath, $rightPath),
+        @('--max', '5', 'diff', $leftPath, $rightPath)
+    )
+    foreach ($variant in $diffVariants) {
+        $variantText = (& $checkExe @variant 2>&1) -join "`n"
+        if ($LASTEXITCODE -ne 0 -or
+            $variantText -notmatch '(?m)^page\[0\]\.VAR93: 777 -> 888 \[金钱\]\r?$' -or
+            $variantText -notmatch '(?m)^differences=1\r?$') {
+            throw "参数顺序影响 diff 结果：$variantText"
+        }
+    }
+
+    $helpText = (& $checkExe diff --help 2>&1) -join "`n"
+    if ($LASTEXITCODE -ne 0 -or $helpText -notmatch 'R3Check diff') {
+        throw "命令行帮助失败：$helpText"
+    }
+
+    $invalidCases = @(
+        @('diff', $leftPath, $rightPath, '--max', '0'),
+        @('diff', '--bogus', $leftPath, $rightPath),
+        @('nonzero', $leftPath, '256'),
+        @('inspect', $leftPath, '--max', '5'),
+        @('unknown-command')
+    )
+    foreach ($invalidCase in $invalidCases) {
+        $invalidText = (& $checkExe @invalidCase 2>&1) -join "`n"
+        if ($LASTEXITCODE -ne 2 -or $invalidText -notmatch '参数错误：') {
+            throw "非法参数没有以退出码 2 拒绝：$invalidText"
+        }
+    }
 }
 finally {
     if (Test-Path -LiteralPath $tempRoot) {
@@ -101,5 +135,6 @@ finally {
     }
 }
 
+$global:LASTEXITCODE = 0
 Write-Output 'R3Check tests passed.'
 

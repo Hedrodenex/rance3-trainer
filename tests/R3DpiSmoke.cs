@@ -72,7 +72,7 @@ namespace R3Trainer.Tests
                     Require(form.AutoScaleMode == AutoScaleMode.None &&
                         form.AutoScaleDimensions == new SizeF(96F, 96F),
                         "主窗体没有使用 96 DPI 设计基准的手工缩放。");
-                    Require(form.Text == "兰斯3 存档修改器 0.3.0",
+                    Require(form.Text == "兰斯3 存档修改器 1.0.0",
                         "主窗体标题没有与 R2 的版本格式对齐：" + form.Text);
                     RequireNear(form.ClientSize.Width, (int)Math.Round(860 * scale), 5, "主窗体宽度");
                     RequireNear(form.ClientSize.Height, (int)Math.Round(650 * scale), 5, "主窗体高度");
@@ -205,6 +205,7 @@ namespace R3Trainer.Tests
                         form.Refresh();
                         Application.DoEvents();
                         VerifyVisibleChildren(tabs.TabPages[index], "Tab" + index);
+                        VerifyTextFits(tabs.TabPages[index]);
                         SaveControl(form, screenshotPrefix + "-tab" + index + ".png");
                     }
                     tabs.SelectedIndex = originalTab;
@@ -254,6 +255,7 @@ namespace R3Trainer.Tests
                             2,
                             "改动预览写入按钮宽度");
                         VerifyVisibleChildren(preview, "Preview");
+                        VerifyTextFits(preview);
                         SaveControl(preview, screenshotPrefix + "-preview.png");
                         preview.Close();
                     }
@@ -402,6 +404,49 @@ namespace R3Trainer.Tests
                         parent.ClientSize));
                 }
                 VerifyVisibleChildren(child, childPath);
+            }
+        }
+
+        private static void VerifyTextFits(Control root)
+        {
+            for (int index = 0; index < root.Controls.Count; index++)
+            {
+                Control child = root.Controls[index];
+                if (!child.Visible)
+                    continue;
+
+                Label label = child as Label;
+                if (label != null && label.Text.Length > 0)
+                {
+                    Size needed = TextRenderer.MeasureText(
+                        label.Text,
+                        label.Font,
+                        new Size(Math.Max(1, label.ClientSize.Width), Int32.MaxValue),
+                        TextFormatFlags.WordBreak);
+                    if (needed.Height > label.ClientSize.Height + 2)
+                    {
+                        throw new InvalidDataException(
+                            "标签文字被裁切：" + label.Text + " needed=" + needed +
+                            " client=" + label.ClientSize);
+                    }
+                }
+
+                Button button = child as Button;
+                if (button != null && button.Text.Length > 0)
+                {
+                    Size needed = TextRenderer.MeasureText(
+                        button.Text,
+                        button.Font,
+                        Size.Empty,
+                        TextFormatFlags.NoPadding);
+                    if (needed.Width > button.ClientSize.Width - 2 ||
+                        needed.Height > button.ClientSize.Height - 2)
+                    {
+                        throw new InvalidDataException("按钮文字被裁切：" + button.Text);
+                    }
+                }
+
+                VerifyTextFits(child);
             }
         }
 

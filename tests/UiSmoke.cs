@@ -35,6 +35,14 @@ namespace R3Trainer.Tests
                     Assert(form.PendingChangeCountForTest() == 0, "初始加载出现待保存改动。");
                     Assert(!form.CanSaveForTest, "无改动时保存按钮仍可用。");
                     Assert(form.CanRestoreForTest, "存在 .bak 时恢复按钮不可用。");
+                    Assert(
+                        TrainerForm.DestructiveDefaultButton ==
+                            MessageBoxDefaultButton.Button2,
+                        "高风险确认框没有默认选择否。");
+                    form.SetEditorValuesForTest(65535, 0, 70);
+                    Assert(form.PendingChangeCountForTest() == 2,
+                        "16 位边界值被界面静默截断。");
+                    form.ResetFieldsForTest();
                     Assert(form.DiagnosticIssueCountForTest == 0,
                         "合规合成存档初始体检出现误报。");
                     string manualPath = form.CreateManualBackupForTest("界面\n备注");

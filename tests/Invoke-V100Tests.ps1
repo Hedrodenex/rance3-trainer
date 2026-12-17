@@ -152,5 +152,5 @@ if ($RealSavePath) {
     Write-Output '真实存档副本测试通过，源文件未改动。'
 }
 
-Write-Output 'v0.3.0 tests passed.'
+Write-Output 'v1.0.0 tests passed.'
 

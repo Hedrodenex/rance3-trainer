@@ -1,11 +1,11 @@
-# v0.3.0 内部开发说明
+# v1.0.0 发布整理与开发说明
 
-> 状态：内部开发版，不属于正式公开文档  
+> 状态：v1.0.0 发布准备，功能范围沿用 v0.4.0 冻结范围
 > 日期：2026-12-18
 
 ## 当前范围
 
-`v0.3.0` 在 `v0.2.1` 基础上补齐安全网和只读基础进度，开放的可写字段保持不变：
+`v1.0.0` 沿用 `v0.4.0` 冻结的功能范围，开放的可写字段保持不变：
 
 - 金钱 `VAR93`；
 - 世色癌 `VAR190`；
@@ -22,6 +22,27 @@
 - 莉娅：`VAR157/156/154/155`
 - 玛丽斯：`VAR168/167/165/166`
 - 美莉：`VAR179/178/176/177`
+
+## v0.4.0 健壮性加固
+
+- `R3Check` 统一解析命令行参数，`--max N` / `--max=N` 可放在命令和路径之间，`--` 用于结束选项解析；非法参数返回退出码 2；
+- 界面回归明确验证 0 与 65535 边界值不会被静默截断；
+- 高风险确认框统一使用 `Button2`，默认选择“否”；
+- 存档自检加入极端偏移、极端长度和存储区域重叠样本，所有范围比较均避免 32 位加法溢出；
+- 写盘失败后的回滚路径兼容当前文件原本不存在的情况；
+- 历史快照使用随机临时名并处理目标文件名冲突，不会留下半写文件；
+- DPI 兼容层在旧版 Windows 缺少 `GetDpiForWindow` / `GetDpiForSystem` 时回退到图形 DPI；
+- 96 DPI 与真实 200% DPI 测试同时检查边界、文字裁切和截图；
+- 当前 WinForms 界面没有 `ToolTip` 组件；计时器在关闭时停止并释放；
+- 批量保存、成长助手和体检修复继续先完整计算和校验，再一次性提交草稿。
+
+## v1.0.0 发布整理
+
+- 将版本号统一为 `1.0.0`，同步 `VERSION`、程序集信息、权限清单、窗口标题和 DPI 测试断言；
+- 定稿公开的 `README.md`、`CHANGELOG.md`、`LICENSE`、`PRIVACY.md` 和 `DISCLAIMER.md`；
+- 增加 `scripts/package.ps1`、`scripts/verify-release.ps1` 和 `scripts/verify-repo.ps1`，覆盖发布包清单、版本元数据、权限清单、校验和及脱敏检查；
+- 玩家发布包只包含 `R3Trainer.exe`、五份文档和 `SHA256SUMS.txt`，`R3Check.exe` 仅保留在源码构建产物中；
+- 公开文档和审计脚本在打包前通过隐私与本机路径扫描。
 
 ## 历史备份
 
@@ -79,7 +100,7 @@
 
 ## 界面布局约束
 
-窗口标题为 `兰斯3 存档修改器 0.3.0`，标签页顺序为：
+窗口标题为 `兰斯3 存档修改器 1.0.0`，标签页顺序为：
 
 1. 常用
 2. 角色
@@ -107,13 +128,13 @@ pwsh -NoProfile -File scripts/build.ps1
 完整离线回归：
 
 ```powershell
-pwsh -NoProfile -File tests/Invoke-V030Tests.ps1
+pwsh -NoProfile -File tests/Invoke-V100Tests.ps1
 ```
 
 追加真实存档临时副本验证：
 
 ```powershell
-pwsh -NoProfile -File tests/Invoke-V030Tests.ps1 -RealSavePath <已有存档路径>
+pwsh -NoProfile -File tests/Invoke-V100Tests.ps1 -RealSavePath <已有存档路径>
 ```
 
 真实存档只读打开并复制到系统临时目录后测试，脚本结束前核对源文件 SHA-256 未变化。测试会生成并被 `.gitignore` 排除：
@@ -142,8 +163,9 @@ pwsh -NoProfile -File tests/Invoke-V030Tests.ps1 -RealSavePath <已有存档路�
 
 ## 尚未验证
 
+- 用户对 `v1.0.0` 发布包的最终人工验收；
 - 游戏重新读取修改后的真实副本；
 - 更多正常进度存档对 `VAR194`、`VAR210` 和角色字段的交叉样本；
 - 任何基础进度字段的独立写入安全性；
 - 物品、装备名称化与省时开关（计划在 `v1.1.0`）；
-- 正式公开文档、许可证和发布包（计划在 `v1.0.0`）。
+- 公开仓库建立、tag、推送和 GitHub Release。

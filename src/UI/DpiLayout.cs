@@ -66,7 +66,20 @@ namespace R3Trainer.UI
 
             int dpi = 0;
             if (current != null)
-                dpi = (int)GetDpiForWindow(current.Handle);
+            {
+                try
+                {
+                    dpi = (int)GetDpiForWindow(current.Handle);
+                }
+                catch (EntryPointNotFoundException)
+                {
+                    dpi = 0;
+                }
+                catch (DllNotFoundException)
+                {
+                    dpi = 0;
+                }
+            }
             if (dpi <= 0)
             {
                 try
@@ -74,6 +87,11 @@ namespace R3Trainer.UI
                     dpi = (int)GetDpiForSystem();
                 }
                 catch (EntryPointNotFoundException)
+                {
+                    using (Graphics graphics = Graphics.FromHwnd(IntPtr.Zero))
+                        dpi = (int)Math.Round(graphics.DpiX);
+                }
+                catch (DllNotFoundException)
                 {
                     using (Graphics graphics = Graphics.FromHwnd(IntPtr.Zero))
                         dpi = (int)Math.Round(graphics.DpiX);

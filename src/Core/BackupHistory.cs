@@ -253,34 +253,37 @@ namespace R3Trainer.Core
                 string fileName = prefix + "-"
                     + timestamp.ToString(TimestampFormat, CultureInfo.InvariantCulture)
                     + ".asd";
-                string candidate = Path.Combine(backupDirectory, fileName);
-                if (!File.Exists(candidate))
-                {
-                    targetPath = candidate;
-                    break;
-                }
                 timestamp = timestamp.AddMilliseconds(1);
+                string candidate = Path.Combine(backupDirectory, fileName);
+                if (File.Exists(candidate))
+                    continue;
+
+                string tempPath = Path.Combine(
+                    backupDirectory,
+                    "." + fileName + "." + Guid.NewGuid().ToString("N") + ".tmp");
+                try
+                {
+                    WriteAndFlush(tempPath, bytes);
+                    SaveContainer.Load(tempPath);
+                    try
+                    {
+                        File.Move(tempPath, candidate);
+                        targetPath = candidate;
+                        break;
+                    }
+                    catch (IOException)
+                    {
+                        if (!File.Exists(candidate))
+                            throw;
+                    }
+                }
+                finally
+                {
+                    TryDelete(tempPath);
+                }
             }
             if (targetPath == null)
                 throw new IOException("无法生成唯一的快照文件名。");
-
-            string tempPath = targetPath + ".tmp";
-            bool moved = false;
-            try
-            {
-                WriteAndFlush(tempPath, bytes);
-                SaveContainer.Load(tempPath);
-                if (File.Exists(targetPath))
-                    throw new IOException("快照文件名在写入时发生冲突。");
-                File.Move(tempPath, targetPath);
-                moved = true;
-            }
-            finally
-            {
-                TryDelete(tempPath);
-            }
-            if (!moved)
-                throw new IOException("快照创建失败。");
 
             string cleanNote = CleanNote(note);
             if (cleanNote.Length > 0)
