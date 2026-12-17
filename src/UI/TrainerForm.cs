@@ -11,13 +11,13 @@ namespace R3Trainer.UI
 {
     internal sealed class TrainerForm : Form
     {
+        private const string AppVersion = "0.2.1";
         private readonly Timer processTimer;
         private readonly Dictionary<R3CharacterId, R3CharacterDraft> characterDrafts =
             new Dictionary<R3CharacterId, R3CharacterDraft>();
 
         private TextBox txtGameDir;
         private Button btnBrowse;
-        private Button btnRefresh;
         private Label lblProcess;
         private ComboBox cboSlots;
         private Button btnLoadSlot;
@@ -61,10 +61,10 @@ namespace R3Trainer.UI
         {
             SuspendLayout();
             DpiLayout.PrepareForm(this);
-            Text = "兰斯3 原版存档修改器 v0.2.0（内部开发版）";
+            Text = "兰斯3 存档修改器 " + AppVersion;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(900, 650);
-            MinimumSize = new Size(860, 620);
+            ClientSize = new Size(860, 650);
+            MinimumSize = new Size(780, 560);
             Font = new Font("Microsoft YaHei UI", 9F);
 
             BuildInterface();
@@ -92,102 +92,93 @@ namespace R3Trainer.UI
             shell.ColumnCount = 1;
             shell.RowCount = 3;
             shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 158F));
+            shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 106F));
             shell.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-            shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 64F));
+            shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 54F));
             Controls.Add(shell);
 
             TableLayoutPanel top = new TableLayoutPanel();
             top.Dock = DockStyle.Fill;
             top.Margin = new Padding(0);
-            top.Padding = new Padding(12, 0, 12, 0);
-            top.ColumnCount = 4;
-            top.RowCount = 5;
-            top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            top.Padding = new Padding(10, 8, 20, 1);
+            top.ColumnCount = 3;
+            top.RowCount = 3;
+            top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 70F));
             top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            top.RowStyles.Add(new RowStyle(SizeType.Absolute, 34F));
-            top.RowStyles.Add(new RowStyle(SizeType.Absolute, 34F));
-            top.RowStyles.Add(new RowStyle(SizeType.Absolute, 26F));
+            top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 105F));
+            top.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
             top.RowStyles.Add(new RowStyle(SizeType.Absolute, 36F));
-            top.RowStyles.Add(new RowStyle(SizeType.Absolute, 28F));
+            top.RowStyles.Add(new RowStyle(SizeType.Absolute, 29F));
             shell.Controls.Add(top, 0, 0);
-
-            Label title = new Label();
-            title.Text = "兰斯3 原版存档修改器";
-            title.Font = new Font(Font.FontFamily, 13F, FontStyle.Bold);
-            title.AutoSize = true;
-            title.Anchor = AnchorStyles.Left;
-            top.Controls.Add(title, 0, 0);
-            top.SetColumnSpan(title, 4);
 
             Label dirLabel = new Label();
             dirLabel.Text = "游戏目录";
-            dirLabel.AutoSize = true;
-            dirLabel.Anchor = AnchorStyles.Left;
-            dirLabel.Margin = new Padding(3, 0, 8, 0);
-            top.Controls.Add(dirLabel, 0, 1);
+            dirLabel.AutoSize = false;
+            dirLabel.Dock = DockStyle.Fill;
+            dirLabel.TextAlign = ContentAlignment.MiddleLeft;
+            dirLabel.Margin = new Padding(0, 3, 0, 3);
+            top.Controls.Add(dirLabel, 0, 0);
 
             txtGameDir = new TextBox();
             txtGameDir.Dock = DockStyle.Fill;
-            txtGameDir.Margin = new Padding(8, 5, 10, 5);
-            top.Controls.Add(txtGameDir, 1, 1);
+            txtGameDir.Margin = new Padding(0, 4, 10, 4);
+            top.Controls.Add(txtGameDir, 1, 0);
 
             btnBrowse = new Button();
-            btnBrowse.Text = "选择目录…";
-            btnBrowse.Width = 92;
-            btnBrowse.Height = 28;
-            btnBrowse.Anchor = AnchorStyles.Left;
-            btnBrowse.Margin = new Padding(3, 3, 6, 3);
+            btnBrowse.Text = "浏览...";
+            btnBrowse.Dock = DockStyle.Fill;
+            btnBrowse.Margin = new Padding(0, 2, 0, 3);
             btnBrowse.Click += Browse_Click;
-            top.Controls.Add(btnBrowse, 2, 1);
-
-            btnRefresh = new Button();
-            btnRefresh.Text = "扫描槽位";
-            btnRefresh.Width = 88;
-            btnRefresh.Height = 28;
-            btnRefresh.Anchor = AnchorStyles.Left;
-            btnRefresh.Margin = new Padding(3, 3, 3, 3);
-            btnRefresh.Click += Refresh_Click;
-            top.Controls.Add(btnRefresh, 3, 1);
-
-            lblProcess = new Label();
-            lblProcess.AutoSize = true;
-            lblProcess.Anchor = AnchorStyles.Left;
-            top.Controls.Add(lblProcess, 0, 2);
-            top.SetColumnSpan(lblProcess, 4);
+            top.Controls.Add(btnBrowse, 2, 0);
 
             Label slotLabel = new Label();
-            slotLabel.Text = "存档槽位";
-            slotLabel.AutoSize = true;
-            slotLabel.Anchor = AnchorStyles.Left;
-            slotLabel.Margin = new Padding(3, 0, 8, 0);
-            top.Controls.Add(slotLabel, 0, 3);
+            slotLabel.Text = "存档槽";
+            slotLabel.AutoSize = false;
+            slotLabel.Dock = DockStyle.Fill;
+            slotLabel.TextAlign = ContentAlignment.MiddleLeft;
+            slotLabel.Margin = new Padding(0, 3, 0, 3);
+            top.Controls.Add(slotLabel, 0, 1);
 
             cboSlots = new ComboBox();
             cboSlots.DropDownStyle = ComboBoxStyle.DropDownList;
             cboSlots.Dock = DockStyle.Fill;
-            cboSlots.Margin = new Padding(8, 5, 10, 5);
+            cboSlots.Margin = new Padding(0, 6, 10, 6);
             cboSlots.SelectedIndexChanged += Slots_SelectedIndexChanged;
-            top.Controls.Add(cboSlots, 1, 3);
-            top.SetColumnSpan(cboSlots, 2);
+            top.Controls.Add(cboSlots, 1, 1);
 
             btnLoadSlot = new Button();
-            btnLoadSlot.Text = "重新加载";
-            btnLoadSlot.Width = 102;
-            btnLoadSlot.Height = 28;
-            btnLoadSlot.Anchor = AnchorStyles.Left;
-            btnLoadSlot.Margin = new Padding(3, 3, 3, 3);
+            btnLoadSlot.Text = "重新读取";
+            btnLoadSlot.Dock = DockStyle.Fill;
+            btnLoadSlot.Margin = new Padding(0, 3, 0, 6);
             btnLoadSlot.Click += LoadSlot_Click;
-            top.Controls.Add(btnLoadSlot, 3, 3);
+            top.Controls.Add(btnLoadSlot, 2, 1);
+
+            TableLayoutPanel statusRow = new TableLayoutPanel();
+            statusRow.Dock = DockStyle.Fill;
+            statusRow.Margin = new Padding(0);
+            statusRow.ColumnCount = 2;
+            statusRow.RowCount = 1;
+            statusRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55F));
+            statusRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45F));
+            statusRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            top.Controls.Add(statusRow, 0, 2);
+            top.SetColumnSpan(statusRow, 3);
 
             lblSlotInfo = new Label();
-            lblSlotInfo.AutoSize = true;
-            lblSlotInfo.Anchor = AnchorStyles.Left;
-            lblSlotInfo.Margin = new Padding(8, 4, 3, 0);
-            top.Controls.Add(lblSlotInfo, 0, 4);
-            top.SetColumnSpan(lblSlotInfo, 4);
+            lblSlotInfo.Text = "尚未读取存档";
+            lblSlotInfo.AutoSize = false;
+            lblSlotInfo.Dock = DockStyle.Fill;
+            lblSlotInfo.TextAlign = ContentAlignment.MiddleLeft;
+            lblSlotInfo.Margin = new Padding(0, 4, 10, 2);
+            statusRow.Controls.Add(lblSlotInfo, 0, 0);
+
+            lblProcess = new Label();
+            lblProcess.Text = "";
+            lblProcess.AutoSize = false;
+            lblProcess.Dock = DockStyle.Fill;
+            lblProcess.TextAlign = ContentAlignment.MiddleLeft;
+            lblProcess.Margin = new Padding(20, 4, 0, 2);
+            statusRow.Controls.Add(lblProcess, 1, 0);
 
             TabControl tabs = new TabControl();
             tabs.Dock = DockStyle.Fill;
@@ -200,23 +191,27 @@ namespace R3Trainer.UI
             TableLayoutPanel bottom = new TableLayoutPanel();
             bottom.Dock = DockStyle.Fill;
             bottom.Margin = new Padding(0);
-            bottom.Padding = new Padding(12, 7, 12, 7);
+            bottom.Padding = new Padding(10, 8, 10, 8);
             bottom.ColumnCount = 2;
             bottom.RowCount = 2;
             bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 350F));
-            bottom.RowStyles.Add(new RowStyle(SizeType.Absolute, 25F));
-            bottom.RowStyles.Add(new RowStyle(SizeType.Absolute, 25F));
+            bottom.RowStyles.Add(new RowStyle(SizeType.Absolute, 19F));
+            bottom.RowStyles.Add(new RowStyle(SizeType.Absolute, 19F));
             shell.Controls.Add(bottom, 0, 2);
 
             lblPending = new Label();
-            lblPending.AutoSize = true;
-            lblPending.Anchor = AnchorStyles.Left;
+            lblPending.AutoSize = false;
+            lblPending.Dock = DockStyle.Fill;
+            lblPending.TextAlign = ContentAlignment.MiddleLeft;
+            lblPending.Margin = new Padding(0, 0, 10, 0);
             bottom.Controls.Add(lblPending, 0, 0);
 
             statusLabel = new Label();
-            statusLabel.AutoSize = true;
-            statusLabel.Anchor = AnchorStyles.Left;
+            statusLabel.AutoSize = false;
+            statusLabel.Dock = DockStyle.Fill;
+            statusLabel.TextAlign = ContentAlignment.MiddleLeft;
+            statusLabel.Margin = new Padding(0, 0, 10, 0);
             bottom.Controls.Add(statusLabel, 0, 1);
 
             FlowLayoutPanel actions = new FlowLayoutPanel();
@@ -229,14 +224,14 @@ namespace R3Trainer.UI
             bottom.SetRowSpan(actions, 2);
 
             btnSave = new Button();
-            btnSave.Text = "保存修改…";
+            btnSave.Text = "应用并保存";
             btnSave.Width = 108;
             btnSave.Height = 30;
             btnSave.Click += Save_Click;
             actions.Controls.Add(btnSave);
 
             btnRestore = new Button();
-            btnRestore.Text = "从 .bak 恢复";
+            btnRestore.Text = "撤销上次备份";
             btnRestore.Width = 116;
             btnRestore.Height = 30;
             btnRestore.Click += Restore_Click;
@@ -252,64 +247,133 @@ namespace R3Trainer.UI
 
         private void BuildBasicPage(TabControl tabs)
         {
-            TabPage basicPage = new TabPage("基础修改");
-            basicPage.Padding = new Padding(14);
+            TabPage basicPage = new TabPage("常用");
+            basicPage.Padding = new Padding(10);
             tabs.TabPages.Add(basicPage);
 
-            TableLayoutPanel fields = new TableLayoutPanel();
-            fields.Dock = DockStyle.Fill;
-            fields.Padding = new Padding(12);
-            fields.ColumnCount = 3;
-            fields.RowCount = 5;
-            fields.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 250F));
-            fields.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 180F));
-            fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            fields.RowStyles.Add(new RowStyle(SizeType.Absolute, 52F));
-            fields.RowStyles.Add(new RowStyle(SizeType.Absolute, 44F));
-            fields.RowStyles.Add(new RowStyle(SizeType.Absolute, 44F));
-            fields.RowStyles.Add(new RowStyle(SizeType.Absolute, 58F));
-            fields.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-            basicPage.Controls.Add(fields);
+            TableLayoutPanel layout = new TableLayoutPanel();
+            layout.Dock = DockStyle.Fill;
+            layout.Margin = new Padding(0);
+            layout.Padding = new Padding(0);
+            layout.ColumnCount = 2;
+            layout.RowCount = 3;
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 176F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 52F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            basicPage.Controls.Add(layout);
 
-            Label intro = new Label();
-            intro.Dock = DockStyle.Fill;
-            intro.TextAlign = ContentAlignment.MiddleLeft;
-            intro.Text = "v0.2.0：基础页保留金钱与世色癌；角色等级、经验、HP/SP 和成长助手位于“角色与成长”页。";
-            fields.Controls.Add(intro, 0, 0);
-            fields.SetColumnSpan(intro, 3);
+            GroupBox moneyGroup = new GroupBox();
+            moneyGroup.Text = "金钱";
+            moneyGroup.Dock = DockStyle.Fill;
+            moneyGroup.Margin = new Padding(0, 0, 8, 8);
+            moneyGroup.Padding = new Padding(12, 8, 12, 10);
+            layout.Controls.Add(moneyGroup, 0, 0);
+            AddBasicGroupField(
+                moneyGroup,
+                "金钱 VAR93",
+                "建议 0–60000；保留原始 16 位值，不静默截断。",
+                out numMoney);
 
-            AddNumericField(fields, 1, "金钱（VAR93）", "建议 0–60000", out numMoney);
-            AddNumericField(fields, 2, "世色癌数量（VAR190）", "商店在数量 >30 时停止出售", out numHealingHerb);
+            GroupBox itemGroup = new GroupBox();
+            itemGroup.Text = "消耗品";
+            itemGroup.Dock = DockStyle.Fill;
+            itemGroup.Margin = new Padding(8, 0, 0, 8);
+            itemGroup.Padding = new Padding(12, 8, 12, 10);
+            layout.Controls.Add(itemGroup, 1, 0);
+            AddBasicGroupField(
+                itemGroup,
+                "世色癌 VAR190",
+                "商店在数量 >30 时停止出售；范围 0–65535。",
+                out numHealingHerb);
 
             Label bounds = new Label();
             bounds.Dock = DockStyle.Fill;
             bounds.TextAlign = ContentAlignment.MiddleLeft;
-            bounds.Text = "原始存储范围均为 0–65535，不会静默截断；所有改动统一预览、校验、生成 .bak 后写盘。";
-            fields.Controls.Add(bounds, 0, 3);
-            fields.SetColumnSpan(bounds, 3);
+            bounds.Margin = new Padding(0, 0, 0, 0);
+            bounds.Text = "所有改动先经过统一差异预览，确认后生成 .bak 并原子写入；原始字段范围均为 0–65535。";
+            layout.Controls.Add(bounds, 0, 1);
+            layout.SetColumnSpan(bounds, 2);
+        }
+
+        private void AddBasicGroupField(
+            GroupBox group,
+            string labelText,
+            string noteText,
+            out NumericUpDown input)
+        {
+            TableLayoutPanel fields = new TableLayoutPanel();
+            fields.Dock = DockStyle.Fill;
+            fields.Margin = new Padding(0);
+            fields.ColumnCount = 2;
+            fields.RowCount = 2;
+            fields.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150F));
+            fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            fields.RowStyles.Add(new RowStyle(SizeType.Absolute, 38F));
+            fields.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            Label label = new Label();
+            label.Text = labelText;
+            label.Dock = DockStyle.Fill;
+            label.TextAlign = ContentAlignment.MiddleLeft;
+            label.Margin = new Padding(0, 0, 8, 0);
+            fields.Controls.Add(label, 0, 0);
+
+            input = new NumericUpDown();
+            input.Minimum = 0;
+            input.Maximum = 65535;
+            input.Dock = DockStyle.Fill;
+            input.Margin = new Padding(0, 4, 10, 4);
+            input.TextAlign = HorizontalAlignment.Right;
+            input.ValueChanged += Editor_ValueChanged;
+            fields.Controls.Add(input, 1, 0);
+
+            Label note = new Label();
+            note.Text = noteText;
+            note.Dock = DockStyle.Fill;
+            note.TextAlign = ContentAlignment.TopLeft;
+            note.Margin = new Padding(0, 4, 6, 0);
+            fields.Controls.Add(note, 0, 1);
+            fields.SetColumnSpan(note, 2);
+            group.Controls.Add(fields);
         }
 
         private void BuildCharacterPage(TabControl tabs)
         {
-            TabPage characterPage = new TabPage("角色与成长");
+            TabPage characterPage = new TabPage("角色");
             characterPage.Padding = new Padding(10);
             tabs.TabPages.Add(characterPage);
 
             TableLayoutPanel layout = new TableLayoutPanel();
             layout.Dock = DockStyle.Fill;
-            layout.Padding = new Padding(10);
+            layout.Margin = new Padding(0);
+            layout.Padding = new Padding(0);
             layout.ColumnCount = 1;
-            layout.RowCount = 8;
+            layout.RowCount = 2;
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 28F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 88F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 50F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 158F));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             characterPage.Controls.Add(layout);
+
+            GroupBox helperGroup = new GroupBox();
+            helperGroup.Text = "按原版规则升级（只填入待保存草稿）";
+            helperGroup.Dock = DockStyle.Fill;
+            helperGroup.Margin = new Padding(0, 0, 0, 8);
+            helperGroup.Padding = new Padding(10, 6, 10, 8);
+            layout.Controls.Add(helperGroup, 0, 0);
+
+            TableLayoutPanel helperLayout = new TableLayoutPanel();
+            helperLayout.Dock = DockStyle.Fill;
+            helperLayout.Margin = new Padding(0);
+            helperLayout.Padding = new Padding(0);
+            helperLayout.ColumnCount = 1;
+            helperLayout.RowCount = 3;
+            helperLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            helperLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34F));
+            helperLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40F));
+            helperLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            helperGroup.Controls.Add(helperLayout);
 
             TableLayoutPanel selectorRow = new TableLayoutPanel();
             selectorRow.Dock = DockStyle.Fill;
@@ -319,61 +383,21 @@ namespace R3Trainer.UI
             selectorRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             selectorRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             selectorRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-            layout.Controls.Add(selectorRow, 0, 0);
+            helperLayout.Controls.Add(selectorRow, 0, 0);
 
             Label characterLabel = new Label();
             characterLabel.Text = "角色";
             characterLabel.AutoSize = true;
             characterLabel.Anchor = AnchorStyles.Left;
-            characterLabel.Margin = new Padding(3, 0, 10, 0);
+            characterLabel.Margin = new Padding(0, 0, 10, 0);
             selectorRow.Controls.Add(characterLabel, 0, 0);
 
             cboCharacter = new ComboBox();
             cboCharacter.DropDownStyle = ComboBoxStyle.DropDownList;
             cboCharacter.Dock = DockStyle.Fill;
-            cboCharacter.Margin = new Padding(0, 5, 12, 5);
+            cboCharacter.Margin = new Padding(0, 4, 10, 4);
             cboCharacter.SelectedIndexChanged += Character_SelectedIndexChanged;
             selectorRow.Controls.Add(cboCharacter, 1, 0);
-
-            lblCharacterMax = new Label();
-            lblCharacterMax.Dock = DockStyle.Fill;
-            lblCharacterMax.TextAlign = ContentAlignment.MiddleLeft;
-            lblCharacterMax.Margin = new Padding(3, 0, 3, 0);
-            layout.Controls.Add(lblCharacterMax, 0, 1);
-
-            TableLayoutPanel editor = new TableLayoutPanel();
-            editor.Dock = DockStyle.Fill;
-            editor.Margin = new Padding(0);
-            editor.ColumnCount = 4;
-            editor.RowCount = 2;
-            editor.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 172F));
-            editor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-            editor.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 172F));
-            editor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-            editor.RowStyles.Add(new RowStyle(SizeType.Absolute, 42F));
-            editor.RowStyles.Add(new RowStyle(SizeType.Absolute, 42F));
-            layout.Controls.Add(editor, 0, 2);
-
-            AddCharacterNumericField(
-                editor, 0, 0, "等级", out lblCharLevel, out numCharLevel);
-            AddCharacterNumericField(
-                editor, 0, 2, "经验", out lblCharExp, out numCharExp);
-            AddCharacterNumericField(
-                editor, 1, 0, "当前 HP", out lblCharHp, out numCharHp);
-            AddCharacterNumericField(
-                editor, 1, 2, "当前 SP", out lblCharSp, out numCharSp);
-
-            lblCharacterRule = new Label();
-            lblCharacterRule.Dock = DockStyle.Fill;
-            lblCharacterRule.TextAlign = ContentAlignment.MiddleLeft;
-            lblCharacterRule.Margin = new Padding(3, 0, 3, 0);
-            layout.Controls.Add(lblCharacterRule, 0, 3);
-
-            Label helperTitle = new Label();
-            helperTitle.Dock = DockStyle.Fill;
-            helperTitle.TextAlign = ContentAlignment.MiddleLeft;
-            helperTitle.Text = "成长助手（只填入待保存草稿，仍走统一预览和写盘流程）";
-            layout.Controls.Add(helperTitle, 0, 4);
 
             TableLayoutPanel helperRow = new TableLayoutPanel();
             helperRow.Dock = DockStyle.Fill;
@@ -381,19 +405,19 @@ namespace R3Trainer.UI
             helperRow.ColumnCount = 6;
             helperRow.RowCount = 1;
             helperRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            helperRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 88F));
+            helperRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 80F));
             helperRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            helperRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 106F));
+            helperRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 122F));
             helperRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 122F));
             helperRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 142F));
             helperRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-            layout.Controls.Add(helperRow, 0, 5);
+            helperLayout.Controls.Add(helperRow, 0, 1);
 
             Label targetLabel = new Label();
             targetLabel.Text = "目标等级";
             targetLabel.AutoSize = true;
             targetLabel.Anchor = AnchorStyles.Left;
-            targetLabel.Margin = new Padding(3, 0, 8, 0);
+            targetLabel.Margin = new Padding(0, 0, 8, 0);
             helperRow.Controls.Add(targetLabel, 0, 0);
 
             numTargetLevel = new NumericUpDown();
@@ -406,8 +430,8 @@ namespace R3Trainer.UI
             helperRow.Controls.Add(numTargetLevel, 1, 0);
 
             btnLevelUp = new Button();
-            btnLevelUp.Text = "升一级";
-            btnLevelUp.Width = 100;
+            btnLevelUp.Text = "升一级（扣经验）";
+            btnLevelUp.Width = 116;
             btnLevelUp.Height = 30;
             btnLevelUp.Anchor = AnchorStyles.Left;
             btnLevelUp.Margin = new Padding(3, 4, 3, 4);
@@ -436,13 +460,69 @@ namespace R3Trainer.UI
             lblGrowthMessage.Dock = DockStyle.Fill;
             lblGrowthMessage.TextAlign = ContentAlignment.MiddleLeft;
             lblGrowthMessage.Text = "选择已入队角色后可使用成长助手。";
-            layout.Controls.Add(lblGrowthMessage, 0, 6);
+            lblGrowthMessage.Margin = new Padding(0, 0, 0, 0);
+            helperLayout.Controls.Add(lblGrowthMessage, 0, 2);
+
+            GroupBox attributesGroup = new GroupBox();
+            attributesGroup.Text = "角色属性（16 位变量，写入前请确认游戏已关闭）";
+            attributesGroup.Dock = DockStyle.Fill;
+            attributesGroup.Margin = new Padding(0, 0, 0, 0);
+            attributesGroup.Padding = new Padding(12, 8, 12, 8);
+            layout.Controls.Add(attributesGroup, 0, 1);
+
+            TableLayoutPanel attributesLayout = new TableLayoutPanel();
+            attributesLayout.Dock = DockStyle.Fill;
+            attributesLayout.Margin = new Padding(0);
+            attributesLayout.Padding = new Padding(0);
+            attributesLayout.ColumnCount = 1;
+            attributesLayout.RowCount = 4;
+            attributesLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            attributesLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 28F));
+            attributesLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 84F));
+            attributesLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 56F));
+            attributesLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            attributesGroup.Controls.Add(attributesLayout);
+
+            lblCharacterMax = new Label();
+            lblCharacterMax.Dock = DockStyle.Fill;
+            lblCharacterMax.TextAlign = ContentAlignment.MiddleLeft;
+            lblCharacterMax.Margin = new Padding(0);
+            attributesLayout.Controls.Add(lblCharacterMax, 0, 0);
+
+            TableLayoutPanel editor = new TableLayoutPanel();
+            editor.Dock = DockStyle.Fill;
+            editor.Margin = new Padding(0);
+            editor.ColumnCount = 4;
+            editor.RowCount = 2;
+            editor.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160F));
+            editor.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 230F));
+            editor.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160F));
+            editor.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 230F));
+            editor.RowStyles.Add(new RowStyle(SizeType.Absolute, 42F));
+            editor.RowStyles.Add(new RowStyle(SizeType.Absolute, 42F));
+            attributesLayout.Controls.Add(editor, 0, 1);
+
+            AddCharacterNumericField(
+                editor, 0, 0, "等级", out lblCharLevel, out numCharLevel);
+            AddCharacterNumericField(
+                editor, 0, 2, "经验", out lblCharExp, out numCharExp);
+            AddCharacterNumericField(
+                editor, 1, 0, "当前 HP", out lblCharHp, out numCharHp);
+            AddCharacterNumericField(
+                editor, 1, 2, "当前 SP", out lblCharSp, out numCharSp);
+
+            lblCharacterRule = new Label();
+            lblCharacterRule.Dock = DockStyle.Fill;
+            lblCharacterRule.TextAlign = ContentAlignment.MiddleLeft;
+            lblCharacterRule.Margin = new Padding(0);
+            attributesLayout.Controls.Add(lblCharacterRule, 0, 2);
 
             Label roleNote = new Label();
             roleNote.Dock = DockStyle.Fill;
             roleNote.TextAlign = ContentAlignment.TopLeft;
             roleNote.Text = "未入队角色仍可手动编辑已存储字段，但成长助手禁用。";
-            layout.Controls.Add(roleNote, 0, 7);
+            roleNote.Margin = new Padding(0, 4, 0, 0);
+            attributesLayout.Controls.Add(roleNote, 0, 3);
         }
 
         private void BuildVariablesPage(TabControl tabs)
@@ -487,35 +567,6 @@ namespace R3Trainer.UI
             varsPage.Controls.Add(varFilterPanel);
         }
 
-        private void AddNumericField(
-            TableLayoutPanel parent,
-            int row,
-            string labelText,
-            string noteText,
-            out NumericUpDown input)
-        {
-            Label label = new Label();
-            label.Text = labelText;
-            label.Dock = DockStyle.Fill;
-            label.TextAlign = ContentAlignment.MiddleLeft;
-            parent.Controls.Add(label, 0, row);
-
-            input = new NumericUpDown();
-            input.Minimum = 0;
-            input.Maximum = 65535;
-            input.Dock = DockStyle.Fill;
-            input.Margin = new Padding(0, 4, 12, 4);
-            input.TextAlign = HorizontalAlignment.Right;
-            input.ValueChanged += Editor_ValueChanged;
-            parent.Controls.Add(input, 1, row);
-
-            Label note = new Label();
-            note.Text = noteText;
-            note.Dock = DockStyle.Fill;
-            note.TextAlign = ContentAlignment.MiddleLeft;
-            parent.Controls.Add(note, 2, row);
-        }
-
         private void AddCharacterNumericField(
             TableLayoutPanel parent,
             int row,
@@ -557,11 +608,6 @@ namespace R3Trainer.UI
             }
         }
 
-        private void Refresh_Click(object sender, EventArgs e)
-        {
-            LoadDirectory(txtGameDir.Text);
-        }
-
         private void Slots_SelectedIndexChanged(object sender, EventArgs e)
         {
             if (updatingControls)
@@ -592,7 +638,7 @@ namespace R3Trainer.UI
             {
                 string error;
                 if (LoadSlotCore(currentPath, out error))
-                    SetStatus("已重新加载 " + Path.GetFileName(currentPath));
+                    SetStatus("已重新读取 " + Path.GetFileName(currentPath));
                 else
                     ShowError("加载失败", error);
             }
@@ -903,7 +949,8 @@ namespace R3Trainer.UI
                 PopulateEditor(values);
                 PopulateVariableList(save);
                 lblSlotInfo.Text = String.Format(
-                    "{0} · 页 0：{1} 槽 · 非零 {2} 项",
+                    "已读取 {0}（{1}，页 0，变量 {2}，非零 {3}）",
+                    Path.GetFileName(path),
                     save.Format,
                     GetValueCount(save, 0),
                     save.GetNonZeroValues(0).Count);
@@ -960,10 +1007,10 @@ namespace R3Trainer.UI
             R3CharacterValues values = GetCharacterValues(id);
             R3CharacterDraft draft = characterDrafts[id];
             R3CharacterDef definition = values.Definition;
-            lblCharLevel.Text = String.Format("等级（VAR{0}）", definition.LevelVariable);
-            lblCharExp.Text = String.Format("经验（VAR{0}）", definition.ExpVariable);
-            lblCharHp.Text = String.Format("当前 HP（VAR{0}）", definition.HpVariable);
-            lblCharSp.Text = String.Format("当前 SP（VAR{0}）", definition.SpVariable);
+            lblCharLevel.Text = String.Format("等级 VAR{0}", definition.LevelVariable);
+            lblCharExp.Text = String.Format("经验 VAR{0}", definition.ExpVariable);
+            lblCharHp.Text = String.Format("当前 HP VAR{0}", definition.HpVariable);
+            lblCharSp.Text = String.Format("当前 SP VAR{0}", definition.SpVariable);
             numCharLevel.Value = draft.Level;
             numCharExp.Value = draft.Exp;
             numCharHp.Value = draft.Hp;
@@ -1122,9 +1169,9 @@ namespace R3Trainer.UI
             else if (!valid)
                 lblPending.Text = "当前输入不符合字段规则，不能保存";
             else if (count == 0)
-                lblPending.Text = "没有待保存改动";
+                lblPending.Text = "没有待保存改动 · 写入前请关闭游戏";
             else
-                lblPending.Text = "待保存改动：" + count.ToString() + " 项";
+                lblPending.Text = "待保存改动：" + count.ToString() + " 项 · 写入前请关闭游戏";
             lblPending.ForeColor = valid ? SystemColors.ControlText : Color.Firebrick;
 
             btnSave.Enabled = loadedValues != null && valid && count > 0 && !running;
@@ -1134,7 +1181,6 @@ namespace R3Trainer.UI
                 && !running;
             btnLoadSlot.Enabled = !running;
             cboSlots.Enabled = !running;
-            btnRefresh.Enabled = !running;
 
             bool canUseGrowth = loadedValues != null
                 && displayedCharacterId.HasValue
@@ -1150,8 +1196,8 @@ namespace R3Trainer.UI
         {
             bool running = ProcessGuard.IsGameRunning();
             lblProcess.Text = running
-                ? "● RANCE3 正在运行：保存、恢复和重新加载已锁定。"
-                : "● RANCE3 未运行：可以读取和安全写盘。";
+                ? "● 游戏运行中，禁止写入"
+                : "● 游戏未运行";
             lblProcess.ForeColor = running ? Color.Firebrick : Color.DarkGreen;
             UpdatePendingState();
         }
@@ -1192,7 +1238,7 @@ namespace R3Trainer.UI
             lblCharacterMax.Text = "加载存档后显示角色与派生上限。";
             lblCharacterRule.Text = "HP/SP 上限按角色等级公式计算；当前字段范围均为 0–65535。";
             lblGrowthMessage.Text = "选择已入队角色后可使用成长助手。";
-            lblSlotInfo.Text = "未加载";
+            lblSlotInfo.Text = "尚未读取存档";
             currentVariables = new List<KeyValuePair<int, ushort>>();
             txtVarFilter.Text = String.Empty;
             listVars.Items.Clear();

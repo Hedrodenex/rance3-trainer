@@ -72,7 +72,9 @@ namespace R3Trainer.Tests
                     Require(form.AutoScaleMode == AutoScaleMode.None &&
                         form.AutoScaleDimensions == new SizeF(96F, 96F),
                         "主窗体没有使用 96 DPI 设计基准的手工缩放。");
-                    RequireNear(form.ClientSize.Width, (int)Math.Round(900 * scale), 5, "主窗体宽度");
+                    Require(form.Text == "兰斯3 存档修改器 0.2.1",
+                        "主窗体标题没有与 R2 的版本格式对齐：" + form.Text);
+                    RequireNear(form.ClientSize.Width, (int)Math.Round(860 * scale), 5, "主窗体宽度");
                     RequireNear(form.ClientSize.Height, (int)Math.Round(650 * scale), 5, "主窗体高度");
 
                     int windowDpi = (int)GetDpiForWindow(form.Handle);
@@ -85,15 +87,22 @@ namespace R3Trainer.Tests
                     TabControl tabs = shell.GetControlFromPosition(0, 1) as TabControl;
                     Control bottom = shell.GetControlFromPosition(0, 2);
                     Require(top != null && tabs != null && bottom != null, "主窗体三段布局不完整。");
+                    Require(
+                        tabs.TabPages[0].Text == "常用" &&
+                        tabs.TabPages[1].Text == "角色" &&
+                        tabs.TabPages[2].Text == "只读变量",
+                        "标签页名称没有与 R2 对齐。");
                     Require(top.Bottom <= tabs.Top + 1, "顶部区域与标签页发生重叠。");
                     Require(tabs.Bottom <= bottom.Top + 1, "标签页与底部按钮区发生重叠。");
-                    RequireNear(top.Height, (int)Math.Round(158 * scale), 4, "顶部区域高度");
-                    RequireNear(bottom.Height, (int)Math.Round(64 * scale), 4, "底部区域高度");
+                    RequireNear(top.Height, (int)Math.Round(106 * scale), 4, "顶部区域高度");
+                    RequireNear(bottom.Height, (int)Math.Round(54 * scale), 4, "底部区域高度");
 
                     NumericUpDown money = GetPrivateField<NumericUpDown>(form, "numMoney");
                     NumericUpDown herb = GetPrivateField<NumericUpDown>(form, "numHealingHerb");
-                    RequireNear(money.Width, (int)Math.Round(168 * scale), 3, "金钱输入框宽度");
-                    RequireNear(herb.Width, (int)Math.Round(168 * scale), 3, "世色癌输入框宽度");
+                    Require(
+                        money.Width >= (int)Math.Round(180 * scale) &&
+                        herb.Width >= (int)Math.Round(180 * scale),
+                        "基础资源输入框宽度不足。");
 
                     tabs.SelectedIndex = 1;
                     Application.DoEvents();
@@ -107,10 +116,10 @@ namespace R3Trainer.Tests
                     NumericUpDown charHp = GetPrivateField<NumericUpDown>(form, "numCharHp");
                     NumericUpDown charSp = GetPrivateField<NumericUpDown>(form, "numCharSp");
                     Require(
-                        charLevel.Width >= (int)Math.Round(220 * scale) &&
-                        charExp.Width >= (int)Math.Round(220 * scale) &&
-                        charHp.Width >= (int)Math.Round(220 * scale) &&
-                        charSp.Width >= (int)Math.Round(220 * scale),
+                        charLevel.Width >= (int)Math.Round(200 * scale) &&
+                        charExp.Width >= (int)Math.Round(200 * scale) &&
+                        charHp.Width >= (int)Math.Round(200 * scale) &&
+                        charSp.Width >= (int)Math.Round(200 * scale),
                         String.Format(
                             "角色输入框宽度不足：{0}/{1}/{2}/{3}",
                             charLevel.Width,
@@ -124,16 +133,23 @@ namespace R3Trainer.Tests
                     Button restore = GetPrivateField<Button>(form, "btnRestore");
                     Button reset = GetPrivateField<Button>(form, "btnReset");
                     Button browse = GetPrivateField<Button>(form, "btnBrowse");
+                    Button reload = GetPrivateField<Button>(form, "btnLoadSlot");
                     Button levelUp = GetPrivateField<Button>(form, "btnLevelUp");
                     Button levelTo = GetPrivateField<Button>(form, "btnLevelTo");
                     Button fillExp = GetPrivateField<Button>(form, "btnFillExp");
                     RequireNear(save.Width, (int)Math.Round(108 * scale), 2, "保存按钮宽度");
                     RequireNear(restore.Width, (int)Math.Round(116 * scale), 2, "恢复按钮宽度");
                     RequireNear(reset.Width, (int)Math.Round(100 * scale), 2, "还原按钮宽度");
-                    RequireNear(browse.Width, (int)Math.Round(92 * scale), 2, "选择目录按钮宽度");
-                    RequireNear(levelUp.Width, (int)Math.Round(100 * scale), 2, "升一级按钮宽度");
+                    RequireNear(browse.Width, (int)Math.Round(105 * scale), 2, "浏览按钮宽度");
+                    RequireNear(reload.Width, (int)Math.Round(105 * scale), 2, "重新读取按钮宽度");
+                    RequireNear(levelUp.Width, (int)Math.Round(116 * scale), 2, "升一级按钮宽度");
                     RequireNear(levelTo.Width, (int)Math.Round(116 * scale), 2, "升到目标等级按钮宽度");
                     RequireNear(fillExp.Width, (int)Math.Round(136 * scale), 2, "补足经验按钮宽度");
+                    Require(save.Text == "应用并保存", "保存按钮文案没有与 R2 对齐。");
+                    Require(restore.Text == "撤销上次备份", "恢复按钮文案没有与 R2 对齐。");
+                    Require(reset.Text == "还原字段", "还原按钮文案异常。");
+                    Require(browse.Text == "浏览...", "浏览按钮文案没有与 R2 对齐。");
+                    Require(reload.Text == "重新读取", "重新读取按钮文案没有与 R2 对齐。");
 
                     ComboBox slots = GetPrivateField<ComboBox>(form, "cboSlots");
                     Require(
@@ -192,7 +208,7 @@ namespace R3Trainer.Tests
                         Require(previewCancel != null && previewOk != null, "改动预览缺少操作按钮。");
                         RequireNear(
                             previewCancel.Width,
-                            (int)Math.Round(88 * scale),
+                            (int)Math.Round(84 * scale),
                             2,
                             "改动预览取消按钮宽度");
                         RequireNear(
@@ -232,8 +248,8 @@ namespace R3Trainer.Tests
             double scale = dpi / 96.0;
             int[] logicalValues =
             {
-                900, 650, 158, 64, 168, 108, 92, 110, 250, 88,
-                100, 116, 136, 172, 106, 122, 142
+                860, 650, 106, 54, 180, 108, 105, 110, 250, 84,
+                116, 116, 136, 160, 230, 122, 142
             };
             for (int index = 0; index < logicalValues.Length; index++)
             {

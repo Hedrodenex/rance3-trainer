@@ -943,7 +943,7 @@ namespace R3Trainer.Rance3
                     R3FieldId.Money,
                     -1,
                     Money,
-                    "金钱（VAR93）",
+                    "金钱 VAR93",
                     original.Money,
                     money,
                     warning));
@@ -958,7 +958,7 @@ namespace R3Trainer.Rance3
                     R3FieldId.HealingHerb,
                     -1,
                     HealingHerb,
-                    "世色癌（VAR190）",
+                    "世色癌 VAR190",
                     original.HealingHerb,
                     healingHerb,
                     warning));
@@ -982,7 +982,7 @@ namespace R3Trainer.Rance3
                 characterIndex,
                 variableIndex,
                 String.Format(
-                    "{0}：{1}（VAR{2}）",
+                    "{0}：{1} VAR{2}",
                     original.Definition.Name,
                     fieldName,
                     variableIndex),

@@ -1,11 +1,11 @@
-# v0.2.0 内部开发说明
+# v0.2.1 内部开发说明
 
 > 状态：内部开发版，不属于正式公开文档  
 > 日期：2026-12-18
 
 ## 当前范围
 
-`v0.2.0` 开放：
+`v0.2.1` 在 `v0.2.0` 功能基础上对齐 R2 的窗口外壳、标签、字段与操作文案，开放：
 
 - 金钱 `VAR93`
 - 世色癌 `VAR190`
@@ -57,10 +57,10 @@ pwsh -NoProfile -File scripts/build.ps1
 1. 关闭游戏；
 2. 启动 `R3Trainer.exe`；
 3. 选择包含 `RANCE3.exe` 和 `RANCE3SA.ALD` 的游戏目录；
-4. 在“基础修改”页修改金钱或消耗品；
-5. 在“角色与成长”页选择角色，手动编辑或使用成长助手；
-6. 点击“保存修改…”，检查统一改动预览后确认写入；
-7. 如需撤销，点击“从 .bak 恢复”。
+4. 在“常用”页修改金钱或消耗品；
+5. 在“角色”页选择角色，手动编辑或使用成长助手；
+6. 点击“应用并保存”，检查统一改动预览后确认写入；
+7. 如需撤销，点击“撤销上次备份”。
 
 恢复前当前状态会保存为 `.before-restore.bak`。
 
@@ -81,14 +81,17 @@ pwsh -NoProfile -File scripts/build.ps1
 
 ## 界面布局约束
 
-`v0.2.0` 延续 R2 最终方案和 `v0.1.0` 的 DPI 修复：
+`v0.2.1` 延续 R2 最终方案和 `v0.1.0` 的 DPI 修复，并与 R2 保持外壳和命名一致：
 
 1. 保留 `dpiAware=true`，文字由 Windows 原生渲染；
-2. 以 96 DPI 为唯一设计基准，主窗体逻辑尺寸 `900×650`，最小尺寸 `860×620`；
-3. `DpiLayout.PrepareForm` 设置 `AutoScaleMode=None` 和 `AutoScaleDimensions=96×96`；
-4. 窗体首次完成 96 DPI 布局后，在 `Load` 中暂停整棵控件树，按真实窗口 DPI 执行一次手工缩放；
-5. 同步缩放窗体、Padding/Margin、绝对行列尺寸、固定控件边界和列表列宽；
-6. 主窗体与改动预览共用同一个 `DpiLayout`。
+2. 窗口标题使用 `兰斯3 存档修改器 0.2.1`，窗口内容区不再重复显示产品标题；
+3. 以 96 DPI 为唯一设计基准，主窗体逻辑尺寸 `860×650`，最小尺寸 `780×560`，顶部区 `106`、底部区 `54`；
+4. `DpiLayout.PrepareForm` 设置 `AutoScaleMode=None` 和 `AutoScaleDimensions=96×96`；
+5. 窗体首次完成 96 DPI 布局后，在 `Load` 中暂停整棵控件树，按真实窗口 DPI 执行一次手工缩放；
+6. 同步缩放窗体、Padding/Margin、绝对行列尺寸、固定控件边界和列表列宽；
+7. 主窗体与改动预览共用同一个 `DpiLayout`。
+
+顶部目录/存档槽/状态区、标签页名称、底栏主次按钮和 GroupBox 分组与 R2 对齐；R3 的槽位大小与时间、变量统计、成长公式、入队状态、警告列和“还原字段”按钮按信息需要保留。
 
 三个标签页都必须在 96 DPI 与真实 200% DPI 下通过边界、文字和截图检查。版式继续保留 96 DPI 下宽松的间距，不通过压缩控件来适配。
 
@@ -97,13 +100,13 @@ pwsh -NoProfile -File scripts/build.ps1
 执行核心、界面、真实 DPI 和 `R3Check` 回归：
 
 ```powershell
-pwsh -NoProfile -File tests/Invoke-V020Tests.ps1
+pwsh -NoProfile -File tests/Invoke-V021Tests.ps1
 ```
 
 追加真实存档临时副本验证：
 
 ```powershell
-pwsh -NoProfile -File tests/Invoke-V020Tests.ps1 -RealSavePath <已有存档路径>
+pwsh -NoProfile -File tests/Invoke-V021Tests.ps1 -RealSavePath <已有存档路径>
 ```
 
 测试只读取指定的真实存档，在系统临时目录中创建副本，再验证修改、`.bak` 与恢复。真实存档不进入仓库。

@@ -23,7 +23,7 @@ namespace R3Trainer.UI
 
             TableLayoutPanel root = new TableLayoutPanel();
             root.Dock = DockStyle.Fill;
-            root.Padding = new Padding(14);
+            root.Padding = new Padding(12);
             root.ColumnCount = 1;
             root.RowCount = 3;
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
@@ -78,7 +78,7 @@ namespace R3Trainer.UI
 
             Button cancel = new Button();
             cancel.Text = "取消";
-            cancel.Width = 88;
+            cancel.Width = 84;
             cancel.Height = 28;
             cancel.DialogResult = DialogResult.Cancel;
             buttons.Controls.Add(cancel);

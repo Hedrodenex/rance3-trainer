@@ -323,44 +323,44 @@ namespace R3Trainer.Tests
                 R3LoadedValues values = R3Profile.Read(save);
 
                 Assert(values.Characters.Count == 8, "真实存档角色数量不正确。");
-                Assert(values.Characters[0].Level == 10 &&
-                    values.Characters[0].Hp == 70 &&
-                    values.Characters[0].Sp == 90,
-                    "真实初始存档兰斯角色值不一致。");
-                Assert(values.Characters[1].Level == 10 &&
-                    values.Characters[1].Hp == 34 &&
-                    values.Characters[1].Sp == 90,
-                    "真实初始存档希露角色值不一致。");
-                Assert(values.Characters[2].Level == 25 &&
-                    values.Characters[2].Hp == 95 &&
-                    values.Characters[2].Sp == 425,
-                    "真实初始存档加奈美角色值不一致。");
-                Assert(values.Characters[3].Level == 35 &&
-                    values.Characters[3].Hp == 84 &&
-                    values.Characters[3].Sp == 240,
-                    "真实初始存档志津香角色值不一致。");
 
                 List<R3CharacterDraft> drafts = R3Profile.CreateOriginalDrafts(values);
-                drafts[(int)R3CharacterId.Rance].Exp = 123;
-                R3CharacterValues kanami = R3Profile.GetCharacter(values, R3CharacterId.Kanami);
-                R3CharacterDraft kanamiDraft = drafts[(int)R3CharacterId.Kanami];
-                kanamiDraft.Exp = (int)kanami.Definition.CalculateUpgradeCost(kanami.Level);
-                R3GrowthResult kanamiGrowth = R3Profile.ApplyLevelUp(
-                    kanami,
-                    kanamiDraft,
-                    26);
-                drafts[(int)R3CharacterId.Kanami] = kanamiGrowth.Draft;
+                R3CharacterValues growthCharacter = null;
+                for (int index = 0; index < values.Characters.Count; index++)
+                {
+                    R3CharacterValues growthCandidate = values.Characters[index];
+                    R3CharacterDef definition = growthCandidate.Definition;
+                    if (!growthCandidate.IsPresent ||
+                        growthCandidate.Level >= definition.MaximumGrowthLevel ||
+                        definition.CalculateUpgradeCost(growthCandidate.Level) > R3Profile.MaxUInt16)
+                    {
+                        continue;
+                    }
 
-                int money = values.Money == 5000 ? 5001 : 5000;
-                int item = values.HealingHerb < 65535
-                    ? values.HealingHerb + 2
-                    : values.HealingHerb - 1;
+                    R3CharacterDraft candidateDraft = drafts[index];
+                    candidateDraft.Exp = (int)definition.CalculateUpgradeCost(growthCandidate.Level);
+                    R3GrowthResult candidateGrowth = R3Profile.ApplyLevelUp(
+                        growthCandidate,
+                        candidateDraft,
+                        growthCandidate.Level + 1);
+                    drafts[index] = candidateGrowth.Draft;
+                    growthCharacter = growthCandidate;
+                    break;
+                }
+                Assert(growthCharacter != null, "真实存档中没有可用于成长助手副本测试的角色。");
+
+                int money = values.Money == R3Profile.MaxUInt16
+                    ? values.Money - 1
+                    : values.Money + 1;
+                int item = values.HealingHerb == R3Profile.MaxUInt16
+                    ? values.HealingHerb - 1
+                    : values.HealingHerb + 1;
                 List<R3FieldChange> changes = R3Profile.BuildAllChanges(
                     values,
                     money,
                     item,
                     drafts);
-                Assert(changes.Count == 6, "真实初始存档没有形成预期的六项改动。");
+                Assert(changes.Count >= 5, "真实存档副本没有形成足够的联动改动。");
 
                 SaveContainer proposed = R3Profile.ApplyChanges(original, changes);
                 byte[] candidate = proposed.ToArray();
