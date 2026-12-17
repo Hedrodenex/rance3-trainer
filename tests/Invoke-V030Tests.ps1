@@ -28,7 +28,10 @@ $coreSources = @(
     (Join-Path $projectRoot 'src\Core\SaveContainer.cs'),
     (Join-Path $projectRoot 'src\Core\ProcessGuard.cs'),
     (Join-Path $projectRoot 'src\Core\SaveWriter.cs'),
-    (Join-Path $projectRoot 'src\Rance3\R3Profile.cs')
+    (Join-Path $projectRoot 'src\Core\BackupHistory.cs'),
+    (Join-Path $projectRoot 'src\Rance3\R3Profile.cs'),
+    (Join-Path $projectRoot 'src\Rance3\R3Progress.cs'),
+    (Join-Path $projectRoot 'src\Rance3\R3Diagnostics.cs')
 )
 $coreTestOut = Join-Path $buildDir 'R3CoreTests.exe'
 $coreTestArgs = @(
@@ -53,7 +56,10 @@ $uiSources = @(
     (Join-Path $projectRoot 'src\Core\SaveContainer.cs'),
     (Join-Path $projectRoot 'src\Core\ProcessGuard.cs'),
     (Join-Path $projectRoot 'src\Core\SaveWriter.cs'),
-    (Join-Path $projectRoot 'src\Rance3\R3Profile.cs')
+    (Join-Path $projectRoot 'src\Core\BackupHistory.cs'),
+    (Join-Path $projectRoot 'src\Rance3\R3Profile.cs'),
+    (Join-Path $projectRoot 'src\Rance3\R3Progress.cs'),
+    (Join-Path $projectRoot 'src\Rance3\R3Diagnostics.cs')
 )
 $uiTestArgs = @(
     '/nologo', '/optimize+', '/codepage:65001', '/target:exe', '/platform:anycpu',
@@ -93,7 +99,10 @@ $dpiSources = @(
     (Join-Path $projectRoot 'src\Core\SaveContainer.cs'),
     (Join-Path $projectRoot 'src\Core\ProcessGuard.cs'),
     (Join-Path $projectRoot 'src\Core\SaveWriter.cs'),
-    (Join-Path $projectRoot 'src\Rance3\R3Profile.cs')
+    (Join-Path $projectRoot 'src\Core\BackupHistory.cs'),
+    (Join-Path $projectRoot 'src\Rance3\R3Profile.cs'),
+    (Join-Path $projectRoot 'src\Rance3\R3Progress.cs'),
+    (Join-Path $projectRoot 'src\Rance3\R3Diagnostics.cs')
 )
 $dpiTestArgs = @(
     '/nologo', '/optimize+', '/codepage:65001', '/target:winexe', '/platform:anycpu',
@@ -143,5 +152,5 @@ if ($RealSavePath) {
     Write-Output '真实存档副本测试通过，源文件未改动。'
 }
 
-Write-Output 'v0.2.1 tests passed.'
+Write-Output 'v0.3.0 tests passed.'
 

@@ -72,7 +72,7 @@ namespace R3Trainer.Tests
                     Require(form.AutoScaleMode == AutoScaleMode.None &&
                         form.AutoScaleDimensions == new SizeF(96F, 96F),
                         "主窗体没有使用 96 DPI 设计基准的手工缩放。");
-                    Require(form.Text == "兰斯3 存档修改器 0.2.1",
+                    Require(form.Text == "兰斯3 存档修改器 0.3.0",
                         "主窗体标题没有与 R2 的版本格式对齐：" + form.Text);
                     RequireNear(form.ClientSize.Width, (int)Math.Round(860 * scale), 5, "主窗体宽度");
                     RequireNear(form.ClientSize.Height, (int)Math.Round(650 * scale), 5, "主窗体高度");
@@ -90,12 +90,24 @@ namespace R3Trainer.Tests
                     Require(
                         tabs.TabPages[0].Text == "常用" &&
                         tabs.TabPages[1].Text == "角色" &&
-                        tabs.TabPages[2].Text == "只读变量",
+                        tabs.TabPages[2].Text == "只读变量" &&
+                        tabs.TabPages.Count == 5 &&
+                        tabs.TabPages[3].Text == "体检与进度" &&
+                        tabs.TabPages[4].Text == "备份与恢复",
                         "标签页名称没有与 R2 对齐。");
                     Require(top.Bottom <= tabs.Top + 1, "顶部区域与标签页发生重叠。");
                     Require(tabs.Bottom <= bottom.Top + 1, "标签页与底部按钮区发生重叠。");
                     RequireNear(top.Height, (int)Math.Round(106 * scale), 4, "顶部区域高度");
                     RequireNear(bottom.Height, (int)Math.Round(54 * scale), 4, "底部区域高度");
+
+                    for (int index = 0; index < tabs.TabPages.Count; index++)
+                    {
+                        tabs.SelectedIndex = index;
+                        form.Refresh();
+                        Application.DoEvents();
+                    }
+                    tabs.SelectedIndex = 0;
+                    Application.DoEvents();
 
                     NumericUpDown money = GetPrivateField<NumericUpDown>(form, "numMoney");
                     NumericUpDown herb = GetPrivateField<NumericUpDown>(form, "numHealingHerb");
@@ -159,6 +171,31 @@ namespace R3Trainer.Tests
                     ListView vars = GetPrivateField<ListView>(form, "listVars");
                     RequireNear(vars.Columns[0].Width, (int)Math.Round(110 * scale), 2, "变量列表首列宽度");
                     RequireNear(vars.Columns[1].Width, (int)Math.Round(100 * scale), 2, "变量列表值列宽度");
+                    ListView diagnostics = GetPrivateField<ListView>(form, "listDiagnostics");
+                    Require(
+                        diagnostics.Columns.Count == 3 &&
+                        diagnostics.Columns[0].Width >= (int)Math.Round(100 * scale) &&
+                        diagnostics.Columns[1].Width >= (int)Math.Round(100 * scale) &&
+                        diagnostics.Columns[2].Width >= (int)Math.Round(220 * scale),
+                        "体检列表列宽不足。");
+                    ListView backups = GetPrivateField<ListView>(form, "lvBackups");
+                    Require(
+                        backups.Columns.Count == 4 &&
+                        backups.Columns[0].Width >= (int)Math.Round(150 * scale) &&
+                        backups.Columns[1].Width >= (int)Math.Round(58 * scale) &&
+                        backups.Columns[2].Width >= (int)Math.Round(72 * scale) &&
+                        backups.Columns[3].Width >= (int)Math.Round(160 * scale),
+                        "备份历史列表列宽不足。");
+                    Button fixDiagnostics = GetPrivateField<Button>(form, "btnFixDiagnostics");
+                    Button restoreSnapshot = GetPrivateField<Button>(form, "btnRestoreSnapshot");
+                    Require(
+                        fixDiagnostics.Width >= (int)Math.Round(140 * scale) &&
+                        restoreSnapshot.Width == (int)Math.Round(150 * scale),
+                        String.Format(
+                            "体检或快照操作按钮宽度不足：fix={0} restore={1} scale={2}",
+                            fixDiagnostics.Width,
+                            restoreSnapshot.Width,
+                            scale));
 
                     VerifyVisibleChildren(form, "Form");
                     int originalTab = tabs.SelectedIndex;
@@ -249,7 +286,7 @@ namespace R3Trainer.Tests
             int[] logicalValues =
             {
                 860, 650, 106, 54, 180, 108, 105, 110, 250, 84,
-                116, 116, 136, 160, 230, 122, 142
+                116, 116, 136, 160, 230, 122, 142, 168, 150, 100, 96, 172
             };
             for (int index = 0; index < logicalValues.Length; index++)
             {

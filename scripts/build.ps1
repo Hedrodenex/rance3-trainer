@@ -23,7 +23,10 @@ $coreSources = @(
     (Join-Path $projectRoot 'src\Core\SaveContainer.cs'),
     (Join-Path $projectRoot 'src\Core\ProcessGuard.cs'),
     (Join-Path $projectRoot 'src\Core\SaveWriter.cs'),
-    (Join-Path $projectRoot 'src\Rance3\R3Profile.cs')
+    (Join-Path $projectRoot 'src\Core\BackupHistory.cs'),
+    (Join-Path $projectRoot 'src\Rance3\R3Profile.cs'),
+    (Join-Path $projectRoot 'src\Rance3\R3Progress.cs'),
+    (Join-Path $projectRoot 'src\Rance3\R3Diagnostics.cs')
 )
 
 $checkOut = Join-Path $buildDir 'R3Check.exe'

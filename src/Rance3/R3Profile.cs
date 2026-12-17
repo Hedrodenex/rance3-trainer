@@ -901,6 +901,10 @@ namespace R3Trainer.Rance3
                     return "金钱";
                 case HealingHerb:
                     return "世色癌";
+                case R3Progress.MapVariable:
+                    return "地图编号（只读）";
+                case R3Progress.StageVariable:
+                    return "剧情阶段汇总（只读）";
             }
 
             for (int index = 0; index < characterDefinitions.Length; index++)

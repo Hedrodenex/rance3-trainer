@@ -35,6 +35,11 @@ namespace R3Trainer.Tests
                     Assert(form.PendingChangeCountForTest() == 0, "初始加载出现待保存改动。");
                     Assert(!form.CanSaveForTest, "无改动时保存按钮仍可用。");
                     Assert(form.CanRestoreForTest, "存在 .bak 时恢复按钮不可用。");
+                    Assert(form.DiagnosticIssueCountForTest == 0,
+                        "合规合成存档初始体检出现误报。");
+                    string manualPath = form.CreateManualBackupForTest("界面\n备注");
+                    Assert(manualPath != null && form.BackupListCountForTest == 1,
+                        "手动快照没有刷新到界面历史列表。");
 
                     form.SetEditorValuesForTest(999, 5, 70);
                     Assert(form.PendingChangeCountForTest() == 1, "单项改动计数错误。");
@@ -43,6 +48,15 @@ namespace R3Trainer.Tests
                     form.SetEditorValuesForTest(999, 7, 71);
                     Assert(form.PendingChangeCountForTest() == -1, "HP 超上限没有阻止保存。");
                     Assert(!form.CanSaveForTest, "HP 非法时保存按钮仍可用。");
+                    Assert(form.DiagnosticIssueCountForTest == 1 &&
+                        form.AutoFixableIssueCountForTest == 1 &&
+                        form.CanFixDiagnosticsForTest,
+                        "HP 超限没有进入体检页的可修复列表。");
+                    int repaired = form.RepairDiagnosticsForTest();
+                    Assert(repaired == 1 && form.PendingChangeCountForTest() == 2,
+                        "一键修复没有只更新待保存草稿。");
+                    Assert(form.DiagnosticIssueCountForTest == 0,
+                        "修复后体检结果没有立即刷新。");
 
                     form.SetEditorValuesForTest(999, 7, 69);
                     Assert(form.PendingChangeCountForTest() == 3, "三项改动计数错误。");
@@ -109,6 +123,33 @@ namespace R3Trainer.Tests
                     Assert(form.PendingChangeCountForTest() == 5,
                         "基础与角色批量改动计数错误。");
 
+                    form.ResetFieldsForTest();
+                    form.SetCharacterEditorValuesForTest(
+                        R3CharacterId.Rance,
+                        15,
+                        0,
+                        70,
+                        90);
+                    Assert(form.DiagnosticIssueCountForTest == 2 &&
+                        form.AutoFixableIssueCountForTest == 2,
+                        "存储显示上限不一致没有进入体检。");
+                    Assert(form.RepairDiagnosticsForTest() == 2 &&
+                        form.DiagnosticIssueCountForTest == 0,
+                        "存储显示上限修复结果错误。");
+
+                    form.ResetFieldsForTest();
+                    form.SetEditorValuesForTest(999, 7, 69);
+                    TabControl allTabs = FindTabControl(form);
+                    Assert(allTabs != null && allTabs.TabPages.Count == 5,
+                        "标签页数量不正确。");
+                    for (int index = 0; index < allTabs.TabPages.Count; index++)
+                    {
+                        allTabs.SelectedIndex = index;
+                        Application.DoEvents();
+                    }
+                    Assert(form.PendingChangeCountForTest() == 3,
+                        "切换标签页后丢失了待保存改动。");
+
                     SaveContainer save = SaveContainer.FromBytes(original);
                     R3LoadedValues loaded = R3Profile.Read(save);
                     List<R3CharacterDraft> drafts = R3Profile.CreateOriginalDrafts(loaded);
@@ -145,18 +186,13 @@ namespace R3Trainer.Tests
 
                         string prefix = Path.GetFullPath(args[1]);
                         TabControl tabs = FindTabControl(form);
-                        Assert(tabs != null && tabs.TabPages.Count == 3, "标签页数量不正确。");
+                        Assert(tabs != null && tabs.TabPages.Count == 5, "标签页数量不正确。");
                         for (int index = 0; index < tabs.TabPages.Count; index++)
                         {
                             tabs.SelectedIndex = index;
                             Application.DoEvents();
                             AssertTextFits(form);
-                            string path = index == 0
-                                ? prefix
-                                : Path.Combine(
-                                    Path.GetDirectoryName(prefix),
-                                    Path.GetFileNameWithoutExtension(prefix) +
-                                    (index == 1 ? "-character.png" : "-vars.png"));
+                            string path = GetTabScreenshotPath(prefix, index);
                             using (Bitmap bitmap = new Bitmap(form.Width, form.Height))
                             {
                                 form.DrawToBitmap(
@@ -185,6 +221,23 @@ namespace R3Trainer.Tests
             {
                 DeleteTempRoot(tempRoot);
             }
+        }
+
+        private static string GetTabScreenshotPath(string prefix, int index)
+        {
+            if (index == 0)
+                return prefix;
+            string[] suffixes =
+            {
+                String.Empty,
+                "-character.png",
+                "-vars.png",
+                "-diagnostics.png",
+                "-backup.png"
+            };
+            return Path.Combine(
+                Path.GetDirectoryName(prefix),
+                Path.GetFileNameWithoutExtension(prefix) + suffixes[index]);
         }
 
         private static string CreateTempRoot()

@@ -72,6 +72,8 @@ namespace R3Trainer.Check
             new CandidateVariable(179, "美莉：等级", "静态确认"),
             new CandidateVariable(190, "消耗品：世色癌", "静态确认"),
             new CandidateVariable(192, "消耗品：龙角惨", "静态确认"),
+            new CandidateVariable(194, "地图编号（只读）", "静态确认"),
+            new CandidateVariable(210, "剧情阶段汇总（只读）", "静态确认"),
             new CandidateVariable(217, "消耗品：回归木", "静态确认"),
             new CandidateVariable(261, "消耗品：世色癌２", "静态确认"),
             new CandidateVariable(262, "消耗品：世色癌３", "静态确认"),

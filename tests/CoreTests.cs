@@ -26,6 +26,12 @@ namespace R3Trainer.Tests
                 TestCharacterRules();
                 Console.WriteLine("characterRules=OK");
                 Console.WriteLine("growthAssistant=OK");
+                TestBackupHistory();
+                Console.WriteLine("backupHistory=OK");
+                TestDiagnostics();
+                Console.WriteLine("diagnostics=OK");
+                TestProgress();
+                Console.WriteLine("progress=OK");
                 Console.WriteLine("batchAtomicity=OK");
                 Console.WriteLine("writerAndRestore=OK");
                 Console.WriteLine("externalChangeGuard=OK");
@@ -275,6 +281,360 @@ namespace R3Trainer.Tests
                 "手动等级超过公式存储范围时没有提示。");
         }
 
+        private static void TestBackupHistory()
+        {
+            string tempRoot = CreateTempRoot("rance3-history-tests-");
+            try
+            {
+                string savePath = Path.Combine(tempRoot, "RANCE3SA.asd");
+                byte[] originalBytes = TestFixtures.BuildSystem38Save();
+                File.WriteAllBytes(savePath, originalBytes);
+
+                BackupEntry originalEntry = BackupHistory.CreateSnapshot(
+                    savePath,
+                    SnapshotKind.Manual,
+                    "first\nnote\t");
+                Assert(originalEntry.Kind == SnapshotKind.Original,
+                    "首次快照没有强制标记为原始。");
+                Assert(originalEntry.Note == "first note",
+                    "快照备注没有清理换行或制表符。");
+                Assert(BytesEqual(File.ReadAllBytes(originalEntry.FilePath), originalBytes),
+                    "原始快照没有保存最初存档。");
+                Assert(BackupHistory.GetBackupDirectory(savePath).StartsWith(
+                    Path.GetFullPath(tempRoot),
+                    StringComparison.OrdinalIgnoreCase),
+                    "快照目录越出了存档目录。");
+
+                byte[] bytes300 = (byte[])originalBytes.Clone();
+                int pageOffset = ReadInt32(bytes300, SaveContainer.VarSysOffset);
+                TestFixtures.SetValue(bytes300, pageOffset, R3Profile.Money, 300);
+                File.WriteAllBytes(savePath, bytes300);
+                BackupEntry auto300 = BackupHistory.CreateSnapshot(
+                    savePath,
+                    SnapshotKind.Original,
+                    "auto 300");
+                Assert(auto300.Kind == SnapshotKind.Auto,
+                    "已有原始快照后仍创建了第二个原始快照。");
+                Assert(BytesEqual(File.ReadAllBytes(auto300.FilePath), bytes300),
+                    "自动快照内容不正确。");
+
+                byte[] bytes400 = (byte[])bytes300.Clone();
+                TestFixtures.SetValue(bytes400, pageOffset, R3Profile.Money, 400);
+                File.WriteAllBytes(savePath, bytes400);
+                RestoreSnapshotResult restored = BackupHistory.RestoreSnapshot(
+                    savePath,
+                    auto300.FilePath,
+                    bytes400);
+                Assert(restored.Changed, "快照恢复没有报告改动。");
+                Assert(restored.BeforeRestoreSnapshot != null &&
+                    restored.BeforeRestoreSnapshot.Kind == SnapshotKind.Auto,
+                    "恢复前没有创建自动快照。");
+                Assert(BytesEqual(
+                    File.ReadAllBytes(restored.BeforeRestoreSnapshot.FilePath),
+                    bytes400),
+                    "恢复前快照没有保存当前状态。");
+                Assert(BytesEqual(File.ReadAllBytes(savePath), bytes300),
+                    "恢复后的存档与所选快照不一致。");
+                Assert(BytesEqual(File.ReadAllBytes(savePath + ".bak"), bytes400),
+                    "快照恢复没有保留 .bak。");
+
+                int countBeforeNoOp = BackupHistory.List(savePath).Count;
+                RestoreSnapshotResult noOp = BackupHistory.RestoreSnapshot(
+                    savePath,
+                    auto300.FilePath,
+                    File.ReadAllBytes(savePath));
+                Assert(!noOp.Changed && noOp.BeforeRestoreSnapshot == null,
+                    "恢复相同内容时不应创建额外快照。");
+                Assert(BackupHistory.List(savePath).Count == countBeforeNoOp,
+                    "无改动恢复改变了历史数量。");
+
+                BackupEntry autoNoteEntry = BackupHistory.List(savePath)
+                    .Find(delegate(BackupEntry entry)
+                    {
+                        return String.Equals(
+                            entry.FilePath,
+                            auto300.FilePath,
+                            StringComparison.OrdinalIgnoreCase);
+                    });
+                Assert(autoNoteEntry != null, "备注测试找不到目标快照。");
+                string longNote = "a\r\nb\tc" + new string('x', 200);
+                BackupHistory.SaveNote(auto300.FilePath, longNote);
+                BackupEntry noted = BackupHistory.List(savePath)
+                    .Find(delegate(BackupEntry entry)
+                    {
+                        return String.Equals(
+                            entry.FilePath,
+                            auto300.FilePath,
+                            StringComparison.OrdinalIgnoreCase);
+                    });
+                Assert(noted.Note.Length == BackupHistory.MaxNoteLength,
+                    "快照备注没有截断到上限。");
+                Assert(noted.Note.IndexOf('\r') < 0 &&
+                    noted.Note.IndexOf('\n') < 0 &&
+                    noted.Note.IndexOf('\t') < 0,
+                    "快照备注没有单行化。");
+                byte[] noteBytes = File.ReadAllBytes(auto300.FilePath + ".note.txt");
+                Assert(noteBytes.Length < 3 ||
+                    noteBytes[0] != 0xef ||
+                    noteBytes[1] != 0xbb ||
+                    noteBytes[2] != 0xbf,
+                    "快照备注写入了 UTF-8 BOM。");
+                BackupHistory.SaveNote(auto300.FilePath, String.Empty);
+                Assert(!File.Exists(auto300.FilePath + ".note.txt"),
+                    "空备注没有删除旧备注文件。");
+
+                byte[] staleExpected = (byte[])File.ReadAllBytes(savePath).Clone();
+                staleExpected[0] ^= 0xff;
+                ExpectInvalid(
+                    delegate
+                    {
+                        BackupHistory.RestoreSnapshot(
+                            savePath,
+                            auto300.FilePath,
+                            staleExpected);
+                    },
+                    "快照恢复外部变化保护");
+                Assert(BytesEqual(File.ReadAllBytes(savePath), bytes300),
+                    "外部变化保护失败后仍修改了存档。");
+
+                byte[] currentBytes = File.ReadAllBytes(savePath);
+                for (int index = 0; index < 25; index++)
+                {
+                    BackupHistory.CreateSnapshot(
+                        savePath,
+                        SnapshotKind.Auto,
+                        "auto-" + index.ToString());
+                }
+                for (int index = 0; index < 23; index++)
+                {
+                    BackupHistory.CreateSnapshot(
+                        savePath,
+                        SnapshotKind.Manual,
+                        "manual-" + index.ToString());
+                }
+
+                List<BackupEntry> entries = BackupHistory.List(savePath);
+                int autoCount = 0;
+                int manualCount = 0;
+                int originalCount = 0;
+                for (int index = 0; index < entries.Count; index++)
+                {
+                    if (entries[index].Kind == SnapshotKind.Auto)
+                        autoCount++;
+                    else if (entries[index].Kind == SnapshotKind.Manual)
+                        manualCount++;
+                    else
+                        originalCount++;
+                }
+                Assert(originalCount == 1, "原始快照没有永久保留且唯一。");
+                Assert(autoCount == BackupHistory.MaxAutoSnapshots,
+                    "自动快照没有裁剪到最近 20 份。");
+                Assert(manualCount == BackupHistory.MaxManualSnapshots,
+                    "手动快照没有裁剪到最近 20 份。");
+                Assert(File.Exists(originalEntry.FilePath) &&
+                    BytesEqual(File.ReadAllBytes(originalEntry.FilePath), originalBytes),
+                    "裁剪历史时修改或删除了原始快照。");
+                Assert(BytesEqual(File.ReadAllBytes(savePath), currentBytes),
+                    "创建和裁剪快照不应修改当前存档。");
+
+                string invalidSnapshot = Path.Combine(
+                    BackupHistory.GetBackupDirectory(savePath),
+                    "manual-29990101-000000-000.asd");
+                File.WriteAllBytes(invalidSnapshot, new byte[] { 1, 2, 3 });
+                ExpectInvalid(
+                    delegate
+                    {
+                        BackupHistory.RestoreSnapshot(
+                            savePath,
+                            invalidSnapshot,
+                            currentBytes);
+                    },
+                    "损坏快照恢复");
+                Assert(BytesEqual(File.ReadAllBytes(savePath), currentBytes),
+                    "损坏快照拒绝后修改了当前存档。");
+                ExpectInvalid(
+                    delegate
+                    {
+                        BackupHistory.RestoreSnapshot(
+                            savePath,
+                            Path.Combine(tempRoot, "outside.asd"),
+                            currentBytes);
+                    },
+                    "历史目录之外的文件恢复");
+                string corruptSource = Path.Combine(tempRoot, "RANCE3SZ.asd");
+                File.WriteAllBytes(corruptSource, new byte[] { 1, 2, 3 });
+                ExpectInvalid(
+                    delegate
+                    {
+                        BackupHistory.CreateSnapshot(
+                            corruptSource,
+                            SnapshotKind.Auto,
+                            "bad source");
+                    },
+                    "损坏源存档创建快照");
+                Assert(!Directory.Exists(BackupHistory.GetBackupDirectory(corruptSource)),
+                    "损坏源存档不应建立历史目录。");
+            }
+            finally
+            {
+                DeleteTempRoot(tempRoot);
+            }
+        }
+
+        private static void TestDiagnostics()
+        {
+            byte[] bytes = TestFixtures.BuildSystem38Save();
+            R3LoadedValues loaded = R3Profile.Read(SaveContainer.FromBytes(bytes));
+
+            List<R3CharacterDraft> drafts = R3Profile.CreateOriginalDrafts(loaded);
+            R3DiagnosticResult clean = R3Diagnostics.Analyze(loaded, drafts);
+            Assert(clean.Issues.Count == 0, "合规草稿产生了误报。");
+
+            drafts[0].Exp = 65535;
+            Assert(R3Diagnostics.Analyze(loaded, drafts).Issues.Count == 0,
+                "经验余数被错误地当成等级不匹配。");
+
+            drafts = R3Profile.CreateOriginalDrafts(loaded);
+            drafts[0].Hp = 71;
+            R3CharacterDraft hpBefore = drafts[0].Clone();
+            R3DiagnosticResult hpIssues = R3Diagnostics.Analyze(loaded, drafts);
+            Assert(hpIssues.Issues.Count == 1 &&
+                hpIssues.Issues[0].Code == R3DiagnosticCode.HpAboveMaximum &&
+                hpIssues.Issues[0].CanAutoFix,
+                "HP 超过派生上限没有生成可修复问题。");
+            R3RepairResult hpRepair = R3Diagnostics.Repair(loaded, drafts);
+            Assert(hpRepair.Changed && hpRepair.RepairedCount == 1 &&
+                hpRepair.Drafts[0].Hp == 70,
+                "HP 超限没有修复到派生上限。");
+            AssertDraftEqual(drafts[0], hpBefore, "体检修复修改了输入草稿。");
+            R3Profile.BuildCharacterChanges(loaded.Characters[0], hpRepair.Drafts[0]);
+
+            drafts = R3Profile.CreateOriginalDrafts(loaded);
+            drafts[0].Sp = 91;
+            R3RepairResult spRepair = R3Diagnostics.Repair(loaded, drafts);
+            Assert(spRepair.Drafts[0].Sp == 90 && drafts[0].Sp == 91,
+                "SP 超限修复结果或输入隔离错误。");
+
+            drafts = R3Profile.CreateOriginalDrafts(loaded);
+            drafts[0].Level = 15;
+            R3DiagnosticResult storedIssues = R3Diagnostics.Analyze(loaded, drafts);
+            Assert(storedIssues.Issues.Count == 2 &&
+                storedIssues.AutoFixableCount == 2,
+                "兰斯存储显示上限不一致没有生成两个可修复问题。");
+            R3CharacterDraft storedBefore = drafts[0].Clone();
+            R3RepairResult storedRepair = R3Diagnostics.Repair(loaded, drafts);
+            Assert(storedRepair.Drafts[0].StoredHpMax == 95 &&
+                storedRepair.Drafts[0].StoredSpMax == 120,
+                "存储显示上限没有同步到等级派生值。");
+            AssertDraftEqual(drafts[0], storedBefore, "显示上限修复修改了输入草稿。");
+
+            drafts = R3Profile.CreateOriginalDrafts(loaded);
+            drafts[(int)R3CharacterId.Cielle].Level = 15;
+            drafts[(int)R3CharacterId.Cielle].Hp = 44;
+            drafts[(int)R3CharacterId.Cielle].Sp = 120;
+            R3DiagnosticResult cielleIssues = R3Diagnostics.Analyze(loaded, drafts);
+            Assert(cielleIssues.Issues.Count == 2 &&
+                cielleIssues.AutoFixableCount == 2,
+                "希露存储显示上限不一致没有生成两个可修复问题。");
+            R3RepairResult cielleRepair = R3Diagnostics.Repair(loaded, drafts);
+            Assert(cielleRepair.Drafts[(int)R3CharacterId.Cielle].StoredHpMax == 44 &&
+                cielleRepair.Drafts[(int)R3CharacterId.Cielle].StoredSpMax == 120,
+                "希露显示上限没有同步到等级派生值。");
+
+            drafts = R3Profile.CreateOriginalDrafts(loaded);
+            drafts[(int)R3CharacterId.Kanami].Level = 43;
+            drafts[(int)R3CharacterId.Kanami].Hp = 149;
+            drafts[(int)R3CharacterId.Kanami].Sp = 695;
+            R3DiagnosticResult talentIssues = R3Diagnostics.Analyze(loaded, drafts);
+            R3DiagnosticIssue talentIssue = FindIssue(
+                talentIssues,
+                R3DiagnosticCode.LevelAboveTalentLimit);
+            Assert(talentIssue != null && !talentIssue.CanAutoFix,
+                "超过才能限界没有列为人工确认。");
+            R3RepairResult noAutoRepair = R3Diagnostics.Repair(loaded, drafts);
+            Assert(!noAutoRepair.Changed && noAutoRepair.Drafts[(int)R3CharacterId.Kanami].Level == 43,
+                "人工确认项被自动修复。");
+
+            drafts = R3Profile.CreateOriginalDrafts(loaded);
+            drafts[0].Level = 9;
+            drafts[0].Hp = 60;
+            drafts[0].Sp = 80;
+            drafts[0].StoredHpMax = 65;
+            drafts[0].StoredSpMax = 84;
+            R3DiagnosticResult lowLevelIssues = R3Diagnostics.Analyze(loaded, drafts);
+            R3DiagnosticIssue lowLevelIssue = FindIssue(
+                lowLevelIssues,
+                R3DiagnosticCode.LevelBelowInitial);
+            Assert(lowLevelIssue != null && !lowLevelIssue.CanAutoFix &&
+                lowLevelIssues.Issues.Count == 1,
+                "低于初始等级没有仅列为人工确认。");
+            R3RepairResult lowLevelRepair = R3Diagnostics.Repair(loaded, drafts);
+            Assert(!lowLevelRepair.Changed && lowLevelRepair.Drafts[0].Level == 9,
+                "低于初始等级被程序擅自改写。");
+
+            drafts = R3Profile.CreateOriginalDrafts(loaded);
+            drafts[0].Level = 20000;
+            drafts[0].Hp = 70;
+            drafts[0].Sp = 90;
+            R3DiagnosticResult overflowIssues = R3Diagnostics.Analyze(loaded, drafts);
+            Assert(FindIssue(
+                overflowIssues,
+                R3DiagnosticCode.DerivedMaximumBeyondStorage) != null &&
+                overflowIssues.AutoFixableCount == 0,
+                "超过 16 位派生上限没有要求人工确认。");
+
+            drafts = R3Profile.CreateOriginalDrafts(loaded);
+            drafts[0].Hp = 71;
+            drafts[(int)R3CharacterId.Kanami].Level = 70000;
+            R3CharacterDraft ranceBefore = drafts[0].Clone();
+            R3CharacterDraft kanamiBefore = drafts[(int)R3CharacterId.Kanami].Clone();
+            ExpectInvalid(
+                delegate { R3Diagnostics.Repair(loaded, drafts); },
+                "体检批量修复中一个草稿非法");
+            AssertDraftEqual(drafts[0], ranceBefore, "批量修复失败后兰斯草稿出现部分修改。");
+            AssertDraftEqual(
+                drafts[(int)R3CharacterId.Kanami],
+                kanamiBefore,
+                "批量修复失败后加奈美草稿出现部分修改。");
+        }
+
+        private static R3DiagnosticIssue FindIssue(
+            R3DiagnosticResult result,
+            R3DiagnosticCode code)
+        {
+            for (int index = 0; index < result.Issues.Count; index++)
+            {
+                if (result.Issues[index].Code == code)
+                    return result.Issues[index];
+            }
+            return null;
+        }
+
+        private static void TestProgress()
+        {
+            byte[] bytes = TestFixtures.BuildSystem38Save();
+            int pageOffset = ReadInt32(bytes, SaveContainer.VarSysOffset);
+            TestFixtures.SetValue(bytes, pageOffset, R3Progress.MapVariable, 7);
+            TestFixtures.SetValue(bytes, pageOffset, R3Progress.StageVariable, 4);
+
+            R3ProgressInfo progress = R3Progress.Read(SaveContainer.FromBytes(bytes));
+            Assert(progress.StageValue == 4 && progress.MapValue == 7,
+                "基础进度变量读取错误。");
+            Assert(progress.ScenePage == 5 && progress.SceneIndex == 517,
+                "当前场景索引读取错误。");
+            Assert(progress.StageLabel == "阶段 4（脚本门控值 1–4）",
+                "已知阶段标签错误。");
+            Assert(R3Profile.GetKnownLabel(R3Progress.StageVariable).IndexOf("只读") >= 0 &&
+                R3Profile.GetKnownLabel(R3Progress.MapVariable).IndexOf("只读") >= 0,
+                "基础进度字段没有标明只读。");
+
+            TestFixtures.SetValue(bytes, pageOffset, R3Progress.StageVariable, 99);
+            progress = R3Progress.Read(SaveContainer.FromBytes(bytes));
+            Assert(progress.StageValue == 99 &&
+                progress.StageLabel.IndexOf("未确认") >= 0,
+                "未知阶段值被错误地当作已知章节。");
+        }
+
         private static void TestBatchAtomicity()
         {
             byte[] bytes = TestFixtures.BuildSystem38Save();
@@ -325,6 +685,13 @@ namespace R3Trainer.Tests
                 Assert(values.Characters.Count == 8, "真实存档角色数量不正确。");
 
                 List<R3CharacterDraft> drafts = R3Profile.CreateOriginalDrafts(values);
+                R3DiagnosticResult diagnostic = R3Diagnostics.Analyze(values, drafts);
+                Assert(diagnostic != null, "真实存档副本无法执行体检。");
+                R3RepairResult diagnosticRepair = R3Diagnostics.Repair(values, drafts);
+                drafts = new List<R3CharacterDraft>(diagnosticRepair.Drafts);
+                Assert(
+                    R3Diagnostics.Analyze(values, drafts).AutoFixableCount == 0,
+                    "真实存档副本的体检自动修复没有清空可修复项。");
                 R3CharacterValues growthCharacter = null;
                 for (int index = 0; index < values.Characters.Count; index++)
                 {
@@ -375,6 +742,26 @@ namespace R3Trainer.Tests
                 Assert(BytesEqual(File.ReadAllBytes(working), original), "真实副本恢复失败。");
                 Assert(BytesEqual(File.ReadAllBytes(restored.PreRestoreBackupPath), candidate),
                     "真实副本恢复前备份失败。");
+
+                BackupEntry historyOriginal = BackupHistory.CreateSnapshot(
+                    working,
+                    SnapshotKind.Auto,
+                    "real copy original");
+                Assert(historyOriginal.Kind == SnapshotKind.Original &&
+                    BytesEqual(File.ReadAllBytes(historyOriginal.FilePath), original),
+                    "真实副本首次历史快照不是原始存档。");
+                SaveWriter.Write(proposed, working, original);
+                RestoreSnapshotResult historyRestored = BackupHistory.RestoreSnapshot(
+                    working,
+                    historyOriginal.FilePath,
+                    candidate);
+                Assert(BytesEqual(File.ReadAllBytes(working), original),
+                    "真实副本历史快照恢复失败。");
+                Assert(historyRestored.BeforeRestoreSnapshot != null &&
+                    BytesEqual(
+                        File.ReadAllBytes(historyRestored.BeforeRestoreSnapshot.FilePath),
+                        candidate),
+                    "真实副本恢复前没有保存当前候选状态。");
             }
             finally
             {

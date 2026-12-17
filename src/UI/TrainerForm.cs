@@ -11,7 +11,7 @@ namespace R3Trainer.UI
 {
     internal sealed class TrainerForm : Form
     {
-        private const string AppVersion = "0.2.1";
+        private const string AppVersion = "0.3.0";
         private readonly Timer processTimer;
         private readonly Dictionary<R3CharacterId, R3CharacterDraft> characterDrafts =
             new Dictionary<R3CharacterId, R3CharacterDraft>();
@@ -42,6 +42,18 @@ namespace R3Trainer.UI
         private Button btnFillExp;
         private ListView listVars;
         private TextBox txtVarFilter;
+        private ListView listDiagnostics;
+        private Label lblDiagnosticSummary;
+        private Button btnFixDiagnostics;
+        private Label lblProgressStage;
+        private Label lblProgressMap;
+        private Label lblProgressScene;
+        private ListView lvBackups;
+        private TextBox txtBackupNote;
+        private Button btnSaveNote;
+        private Button btnSnapshotNow;
+        private Button btnRestoreSnapshot;
+        private Button btnRefreshBackups;
         private Label lblPending;
         private Button btnReset;
         private Button btnRestore;
@@ -49,11 +61,13 @@ namespace R3Trainer.UI
         private Label statusLabel;
 
         private bool updatingControls;
+        private bool updatingBackupSelection;
         private R3CharacterId? displayedCharacterId;
         private List<R3SlotInfo> slots = new List<R3SlotInfo>();
         private string currentPath;
         private byte[] loadedBytes;
         private R3LoadedValues loadedValues;
+        private R3DiagnosticResult diagnosticResult;
         private List<KeyValuePair<int, ushort>> currentVariables =
             new List<KeyValuePair<int, ushort>>();
 
@@ -187,6 +201,8 @@ namespace R3Trainer.UI
             BuildBasicPage(tabs);
             BuildCharacterPage(tabs);
             BuildVariablesPage(tabs);
+            BuildDiagnosticsPage(tabs);
+            BuildHistoryPage(tabs);
 
             TableLayoutPanel bottom = new TableLayoutPanel();
             bottom.Dock = DockStyle.Fill;
@@ -567,6 +583,244 @@ namespace R3Trainer.UI
             varsPage.Controls.Add(varFilterPanel);
         }
 
+        private void BuildDiagnosticsPage(TabControl tabs)
+        {
+            TabPage diagnosticsPage = new TabPage("体检与进度");
+            diagnosticsPage.Padding = new Padding(10);
+            tabs.TabPages.Add(diagnosticsPage);
+
+            TableLayoutPanel root = new TableLayoutPanel();
+            root.Dock = DockStyle.Fill;
+            root.Margin = new Padding(0);
+            root.Padding = new Padding(0);
+            root.ColumnCount = 1;
+            root.RowCount = 3;
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 38F));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 140F));
+            diagnosticsPage.Controls.Add(root);
+
+            TableLayoutPanel summaryRow = new TableLayoutPanel();
+            summaryRow.Dock = DockStyle.Fill;
+            summaryRow.Margin = new Padding(0);
+            summaryRow.ColumnCount = 2;
+            summaryRow.RowCount = 1;
+            summaryRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            summaryRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 168F));
+            summaryRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            root.Controls.Add(summaryRow, 0, 0);
+
+            lblDiagnosticSummary = new Label();
+            lblDiagnosticSummary.Dock = DockStyle.Fill;
+            lblDiagnosticSummary.TextAlign = ContentAlignment.MiddleLeft;
+            lblDiagnosticSummary.Margin = new Padding(0, 0, 10, 0);
+            lblDiagnosticSummary.Text = "加载存档后显示体检结果。";
+            summaryRow.Controls.Add(lblDiagnosticSummary, 0, 0);
+
+            btnFixDiagnostics = new Button();
+            btnFixDiagnostics.Text = "一键修复可修复项";
+            btnFixDiagnostics.Dock = DockStyle.Fill;
+            btnFixDiagnostics.Margin = new Padding(4, 4, 0, 4);
+            btnFixDiagnostics.Click += FixDiagnostics_Click;
+            summaryRow.Controls.Add(btnFixDiagnostics, 1, 0);
+
+            listDiagnostics = new ListView();
+            listDiagnostics.Dock = DockStyle.Fill;
+            listDiagnostics.View = View.Details;
+            listDiagnostics.FullRowSelect = true;
+            listDiagnostics.MultiSelect = false;
+            listDiagnostics.HideSelection = false;
+            listDiagnostics.GridLines = true;
+            listDiagnostics.Columns.Add("角色", 100);
+            listDiagnostics.Columns.Add("处理", 100);
+            listDiagnostics.Columns.Add("问题与建议", 580);
+            listDiagnostics.Resize += delegate { ResizeDiagnosticColumns(); };
+            root.Controls.Add(listDiagnostics, 0, 1);
+
+            GroupBox progressGroup = new GroupBox();
+            progressGroup.Text = "基础进度（只读）";
+            progressGroup.Dock = DockStyle.Fill;
+            progressGroup.Margin = new Padding(0, 8, 0, 0);
+            progressGroup.Padding = new Padding(10, 6, 10, 8);
+            root.Controls.Add(progressGroup, 0, 2);
+
+            TableLayoutPanel progressLayout = new TableLayoutPanel();
+            progressLayout.Dock = DockStyle.Fill;
+            progressLayout.Margin = new Padding(0);
+            progressLayout.Padding = new Padding(0);
+            progressLayout.ColumnCount = 1;
+            progressLayout.RowCount = 4;
+            progressLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            progressLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 30F));
+            progressLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 23F));
+            progressLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 23F));
+            progressLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 23F));
+            progressGroup.Controls.Add(progressLayout);
+
+            Label progressNote = new Label();
+            progressNote.Dock = DockStyle.Fill;
+            progressNote.TextAlign = ContentAlignment.TopLeft;
+            progressNote.Margin = new Padding(0);
+            progressNote.Text = "VAR210 会与地图、队伍和剧情初始化成组变化；尚无可证明安全的独立写入项，因此保持只读。";
+            progressLayout.Controls.Add(progressNote, 0, 0);
+
+            lblProgressStage = new Label();
+            lblProgressStage.Dock = DockStyle.Fill;
+            lblProgressStage.TextAlign = ContentAlignment.MiddleLeft;
+            lblProgressStage.Margin = new Padding(0);
+            lblProgressStage.Text = "剧情阶段 VAR210：尚未读取";
+            progressLayout.Controls.Add(lblProgressStage, 0, 1);
+
+            lblProgressMap = new Label();
+            lblProgressMap.Dock = DockStyle.Fill;
+            lblProgressMap.TextAlign = ContentAlignment.MiddleLeft;
+            lblProgressMap.Margin = new Padding(0);
+            lblProgressMap.Text = "地图编号 VAR194：尚未读取";
+            progressLayout.Controls.Add(lblProgressMap, 0, 2);
+
+            lblProgressScene = new Label();
+            lblProgressScene.Dock = DockStyle.Fill;
+            lblProgressScene.TextAlign = ContentAlignment.MiddleLeft;
+            lblProgressScene.Margin = new Padding(0);
+            lblProgressScene.Text = "当前场景索引：尚未读取";
+            progressLayout.Controls.Add(lblProgressScene, 0, 3);
+        }
+
+        private void BuildHistoryPage(TabControl tabs)
+        {
+            TabPage historyPage = new TabPage("备份与恢复");
+            tabs.TabPages.Add(historyPage);
+
+            TableLayoutPanel root = new TableLayoutPanel();
+            root.Dock = DockStyle.Fill;
+            root.Padding = new Padding(12);
+            root.ColumnCount = 1;
+            root.RowCount = 4;
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 52F));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 38F));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 42F));
+            historyPage.Controls.Add(root);
+
+            Label description = new Label();
+            description.Dock = DockStyle.Fill;
+            description.Margin = new Padding(0);
+            description.Text = "每次保存前会自动创建快照；首次快照标记为“原始”并永久保留，自动与手动快照各保留最近 20 份。\r\n恢复快照前会先备份当前存档，游戏运行时禁止恢复。";
+            root.Controls.Add(description, 0, 0);
+
+            lvBackups = new ListView();
+            lvBackups.Dock = DockStyle.Fill;
+            lvBackups.View = View.Details;
+            lvBackups.FullRowSelect = true;
+            lvBackups.MultiSelect = false;
+            lvBackups.HideSelection = false;
+            lvBackups.GridLines = true;
+            lvBackups.Columns.Add("时间", 150);
+            lvBackups.Columns.Add("类型", 58);
+            lvBackups.Columns.Add("大小", 72);
+            lvBackups.Columns.Add("备注", 360);
+            lvBackups.SelectedIndexChanged += BackupSelection_Changed;
+            lvBackups.Resize += delegate { ResizeBackupColumns(); };
+            root.Controls.Add(lvBackups, 0, 1);
+
+            TableLayoutPanel noteLayout = new TableLayoutPanel();
+            noteLayout.Dock = DockStyle.Fill;
+            noteLayout.Margin = new Padding(0);
+            noteLayout.ColumnCount = 4;
+            noteLayout.RowCount = 1;
+            noteLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 44F));
+            noteLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            noteLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 96F));
+            noteLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 172F));
+            noteLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            root.Controls.Add(noteLayout, 0, 2);
+
+            Label noteLabel = new Label();
+            noteLabel.Text = "备注";
+            noteLabel.Dock = DockStyle.Fill;
+            noteLabel.TextAlign = ContentAlignment.MiddleLeft;
+            noteLabel.Margin = new Padding(0, 4, 3, 3);
+            noteLayout.Controls.Add(noteLabel, 0, 0);
+
+            txtBackupNote = new TextBox();
+            txtBackupNote.Dock = DockStyle.Fill;
+            txtBackupNote.MaxLength = BackupHistory.MaxNoteLength;
+            txtBackupNote.Margin = new Padding(3, 6, 6, 3);
+            noteLayout.Controls.Add(txtBackupNote, 1, 0);
+
+            btnSaveNote = new Button();
+            btnSaveNote.Text = "保存备注";
+            btnSaveNote.Dock = DockStyle.Fill;
+            btnSaveNote.Height = 28;
+            btnSaveNote.Margin = new Padding(3, 4, 6, 4);
+            btnSaveNote.Click += SaveBackupNote_Click;
+            noteLayout.Controls.Add(btnSaveNote, 2, 0);
+
+            btnSnapshotNow = new Button();
+            btnSnapshotNow.Text = "立即备份（可备注）";
+            btnSnapshotNow.Dock = DockStyle.Fill;
+            btnSnapshotNow.Height = 28;
+            btnSnapshotNow.Margin = new Padding(3, 4, 3, 4);
+            btnSnapshotNow.Click += SnapshotNow_Click;
+            noteLayout.Controls.Add(btnSnapshotNow, 3, 0);
+
+            FlowLayoutPanel actions = new FlowLayoutPanel();
+            actions.Dock = DockStyle.Fill;
+            actions.Margin = new Padding(0);
+            actions.WrapContents = false;
+            actions.Padding = new Padding(0, 4, 0, 0);
+            root.Controls.Add(actions, 0, 3);
+
+            btnRestoreSnapshot = new Button();
+            btnRestoreSnapshot.Text = "恢复选中的快照";
+            btnRestoreSnapshot.Width = 150;
+            btnRestoreSnapshot.Height = 28;
+            btnRestoreSnapshot.Margin = new Padding(3, 2, 8, 2);
+            btnRestoreSnapshot.Click += RestoreSnapshot_Click;
+            actions.Controls.Add(btnRestoreSnapshot);
+
+            btnRefreshBackups = new Button();
+            btnRefreshBackups.Text = "刷新列表";
+            btnRefreshBackups.Width = 100;
+            btnRefreshBackups.Height = 28;
+            btnRefreshBackups.Margin = new Padding(3, 2, 8, 2);
+            btnRefreshBackups.Click += delegate { RefreshBackupList(); };
+            actions.Controls.Add(btnRefreshBackups);
+        }
+
+        private void ResizeDiagnosticColumns()
+        {
+            if (listDiagnostics == null || listDiagnostics.Columns.Count < 3)
+                return;
+            int width = listDiagnostics.ClientSize.Width
+                - listDiagnostics.Columns[0].Width
+                - listDiagnostics.Columns[1].Width
+                - SystemInformation.VerticalScrollBarWidth
+                - DpiLayout.ScaleLogical(listDiagnostics, 8);
+            int minimum = DpiLayout.ScaleLogical(listDiagnostics, 180);
+            if (width < minimum)
+                width = minimum;
+            listDiagnostics.Columns[2].Width = width;
+        }
+
+        private void ResizeBackupColumns()
+        {
+            if (lvBackups == null || lvBackups.Columns.Count < 4)
+                return;
+            int width = lvBackups.ClientSize.Width
+                - lvBackups.Columns[0].Width
+                - lvBackups.Columns[1].Width
+                - lvBackups.Columns[2].Width
+                - SystemInformation.VerticalScrollBarWidth
+                - DpiLayout.ScaleLogical(lvBackups, 8);
+            int minimum = DpiLayout.ScaleLogical(lvBackups, 120);
+            if (width < minimum)
+                width = minimum;
+            lvBackups.Columns[3].Width = width;
+        }
+
         private void AddCharacterNumericField(
             TableLayoutPanel parent,
             int row,
@@ -629,6 +883,7 @@ namespace R3Trainer.UI
             displayedCharacterId = id;
             ApplyCharacterDraftToControls(id);
             updatingControls = false;
+            RefreshDiagnostics();
             UpdatePendingState();
         }
 
@@ -655,6 +910,7 @@ namespace R3Trainer.UI
             CaptureDisplayedCharacterDraft();
             if (displayedCharacterId.HasValue)
                 RefreshCharacterSummary(displayedCharacterId.Value);
+            RefreshDiagnostics();
             UpdatePendingState();
         }
 
@@ -712,6 +968,66 @@ namespace R3Trainer.UI
             }
         }
 
+        private void FixDiagnostics_Click(object sender, EventArgs e)
+        {
+            if (loadedValues == null)
+                return;
+            try
+            {
+                int repaired = ApplyDiagnosticsRepair();
+                if (repaired > 0)
+                {
+                    SetStatus(String.Format(
+                        "已将 {0} 项可修复问题填入待保存草稿，尚未写盘。",
+                        repaired));
+                }
+                else
+                {
+                    MessageBox.Show(
+                        this,
+                        "当前没有可自动修复的问题。",
+                        "无需修复",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Information);
+                }
+            }
+            catch (Exception ex)
+            {
+                ShowError("无法填入修复草稿", ex.Message);
+            }
+        }
+
+        private int ApplyDiagnosticsRepair()
+        {
+            if (loadedValues == null)
+                return 0;
+            CaptureDisplayedCharacterDraft();
+            List<R3CharacterDraft> drafts = new List<R3CharacterDraft>();
+            for (int index = 0; index < loadedValues.Characters.Count; index++)
+            {
+                R3CharacterId id = loadedValues.Characters[index].Definition.Id;
+                drafts.Add(characterDrafts[id]);
+            }
+
+            R3RepairResult repair = R3Diagnostics.Repair(loadedValues, drafts);
+            if (!repair.Changed)
+                return 0;
+
+            for (int index = 0; index < loadedValues.Characters.Count; index++)
+            {
+                R3CharacterId id = loadedValues.Characters[index].Definition.Id;
+                characterDrafts[id] = repair.Drafts[index].Clone();
+            }
+
+            updatingControls = true;
+            if (displayedCharacterId.HasValue)
+                ApplyCharacterDraftToControls(displayedCharacterId.Value);
+            updatingControls = false;
+            RefreshDiagnostics();
+            UpdatePendingState();
+            return repair.RepairedCount;
+        }
+
         private void ApplyLevelUpResult(R3CharacterId id, int targetLevel)
         {
             R3CharacterValues original = GetCharacterValues(id);
@@ -741,6 +1057,7 @@ namespace R3Trainer.UI
             updatingControls = false;
             lblGrowthMessage.Text = result.Message;
             SetStatus("成长助手已填入待保存草稿，尚未写盘。");
+            RefreshDiagnostics();
             UpdatePendingState();
         }
 
@@ -812,12 +1129,17 @@ namespace R3Trainer.UI
             {
                 ProcessGuard.ThrowIfGameRunning();
                 SaveContainer proposed = R3Profile.ApplyChanges(loadedBytes, changes);
+                BackupHistory.CreateSnapshot(
+                    currentPath,
+                    SnapshotKind.Auto,
+                    "保存前自动备份",
+                    loadedBytes);
                 SaveWriter.Write(proposed, currentPath, loadedBytes);
                 string error;
                 if (!LoadSlotCore(currentPath, out error))
                     throw new IOException("写入完成，但重新加载失败：" + error);
                 SetStatus("保存成功：" + Path.GetFileName(currentPath)
-                    + "（" + changes.Count.ToString() + " 项改动，已创建 .bak）");
+                    + "（" + changes.Count.ToString() + " 项改动，已创建 .bak 与历史快照）");
             }
             catch (Exception ex)
             {
@@ -859,17 +1181,270 @@ namespace R3Trainer.UI
 
             try
             {
+                BackupHistory.CreateSnapshot(
+                    currentPath,
+                    SnapshotKind.Auto,
+                    "撤销前自动备份",
+                    loadedBytes);
                 SaveWriter.RestoreBackup(currentPath, loadedBytes);
                 string error;
                 if (!LoadSlotCore(currentPath, out error))
                     throw new IOException("恢复完成，但重新加载失败：" + error);
-                SetStatus("已从 .bak 恢复；恢复前状态保存在 .before-restore.bak。");
+                SetStatus("已从 .bak 恢复；恢复前状态已存入历史快照与 .before-restore.bak。");
             }
             catch (Exception ex)
             {
                 ShowError("恢复失败", ex.Message);
                 UpdatePendingState();
             }
+        }
+
+        private void RefreshBackupList()
+        {
+            RefreshBackupList(null);
+        }
+
+        private void RefreshBackupList(string selectPath)
+        {
+            if (lvBackups == null)
+                return;
+
+            updatingBackupSelection = true;
+            ListViewItem selectItem = null;
+            try
+            {
+                lvBackups.BeginUpdate();
+                lvBackups.Items.Clear();
+                if (currentPath != null && loadedValues != null)
+                {
+                    List<BackupEntry> entries = BackupHistory.List(currentPath);
+                    for (int index = 0; index < entries.Count; index++)
+                    {
+                        BackupEntry entry = entries[index];
+                        ListViewItem item = new ListViewItem(
+                            entry.Timestamp == DateTime.MinValue
+                                ? String.Empty
+                                : entry.Timestamp.ToString("yyyy-MM-dd HH:mm:ss"));
+                        item.SubItems.Add(entry.KindLabel);
+                        item.SubItems.Add(FormatSize(entry.Size));
+                        item.SubItems.Add(entry.Note);
+                        item.Tag = entry;
+                        lvBackups.Items.Add(item);
+                        if (selectPath != null &&
+                            String.Equals(
+                                entry.FilePath,
+                                selectPath,
+                                StringComparison.OrdinalIgnoreCase))
+                        {
+                            selectItem = item;
+                        }
+                    }
+                }
+                if (selectItem != null)
+                {
+                    selectItem.Selected = true;
+                    selectItem.EnsureVisible();
+                }
+                lvBackups.EndUpdate();
+            }
+            finally
+            {
+                updatingBackupSelection = false;
+            }
+
+            BackupEntry selected = SelectedBackup();
+            txtBackupNote.Text = selected != null ? selected.Note : String.Empty;
+            UpdateHistoryButtons();
+        }
+
+        private BackupEntry SelectedBackup()
+        {
+            if (lvBackups == null || lvBackups.SelectedItems.Count == 0)
+                return null;
+            return lvBackups.SelectedItems[0].Tag as BackupEntry;
+        }
+
+        private void BackupSelection_Changed(object sender, EventArgs e)
+        {
+            if (updatingBackupSelection)
+                return;
+            BackupEntry selected = SelectedBackup();
+            txtBackupNote.Text = selected != null ? selected.Note : String.Empty;
+            UpdateHistoryButtons();
+        }
+
+        private void UpdateHistoryButtons()
+        {
+            UpdateHistoryButtons(ProcessGuard.IsGameRunning());
+        }
+
+        private void UpdateHistoryButtons(bool running)
+        {
+            if (btnSaveNote == null)
+                return;
+            BackupEntry selected = SelectedBackup();
+            bool hasSave = loadedValues != null && currentPath != null;
+            txtBackupNote.Enabled = selected != null;
+            btnSaveNote.Enabled = selected != null;
+            btnSnapshotNow.Enabled = hasSave && !running;
+            btnRestoreSnapshot.Enabled = selected != null && hasSave && !running;
+            btnRefreshBackups.Enabled = currentPath != null;
+        }
+
+        private void SaveBackupNote_Click(object sender, EventArgs e)
+        {
+            BackupEntry entry = SelectedBackup();
+            if (entry == null)
+            {
+                MessageBox.Show(
+                    this,
+                    "请先在列表中选中一个快照。",
+                    "没有选中快照",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+                return;
+            }
+            try
+            {
+                BackupHistory.SaveNote(entry.FilePath, txtBackupNote.Text);
+                RefreshBackupList(entry.FilePath);
+                SetStatus("已保存快照备注。");
+            }
+            catch (Exception ex)
+            {
+                ShowError("保存备注失败", ex.Message);
+            }
+        }
+
+        private void SnapshotNow_Click(object sender, EventArgs e)
+        {
+            if (currentPath == null || loadedValues == null)
+            {
+                ShowWarning("没有存档", "请先读取存档。");
+                return;
+            }
+            if (ProcessGuard.IsGameRunning())
+            {
+                ShowWarning("游戏正在运行", "请先关闭游戏，再创建快照。");
+                UpdateProcessState();
+                return;
+            }
+
+            try
+            {
+                BackupEntry entry = BackupHistory.CreateSnapshot(
+                    currentPath,
+                    SnapshotKind.Manual,
+                    txtBackupNote.Text);
+                RefreshBackupList(entry.FilePath);
+                SetStatus("已创建手动快照（备份磁盘上的当前存档，不含未保存的界面改动）。");
+            }
+            catch (Exception ex)
+            {
+                ShowError("备份失败", ex.Message);
+            }
+        }
+
+        private void RestoreSnapshot_Click(object sender, EventArgs e)
+        {
+            BackupEntry entry = SelectedBackup();
+            if (entry == null)
+            {
+                MessageBox.Show(
+                    this,
+                    "请先在列表中选中一个快照。",
+                    "没有选中快照",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+                return;
+            }
+            if (currentPath == null || loadedBytes == null)
+            {
+                ShowWarning("没有存档", "请先读取存档。");
+                return;
+            }
+            if (ProcessGuard.IsGameRunning())
+            {
+                ShowWarning("游戏正在运行", "请先关闭游戏，再恢复快照。");
+                UpdateProcessState();
+                return;
+            }
+
+            try
+            {
+                byte[] snapshotBytes = File.ReadAllBytes(entry.FilePath);
+                if (BytesEqual(snapshotBytes, loadedBytes))
+                {
+                    MessageBox.Show(
+                        this,
+                        "当前存档与该快照内容一致，无需恢复。",
+                        "无需恢复",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Information);
+                    return;
+                }
+
+                string notePart = String.IsNullOrEmpty(entry.Note)
+                    ? String.Empty
+                    : "\r\n备注：" + entry.Note;
+                DialogResult answer = MessageBox.Show(
+                    this,
+                    "将用以下快照覆盖当前存档：\r\n"
+                        + entry.Timestamp.ToString("yyyy-MM-dd HH:mm:ss")
+                        + "（" + entry.KindLabel + "）" + notePart
+                        + "\r\n\r\n恢复前会先把当前存档另存为新的自动快照，可再次回退。是否继续？",
+                    "恢复快照",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning,
+                    MessageBoxDefaultButton.Button2);
+                if (answer != DialogResult.Yes)
+                    return;
+
+                RestoreSnapshotResult result = BackupHistory.RestoreSnapshot(
+                    currentPath,
+                    entry.FilePath,
+                    loadedBytes);
+                if (!result.Changed)
+                {
+                    MessageBox.Show(
+                        this,
+                        "当前存档与该快照内容一致，无需恢复。",
+                        "无需恢复",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Information);
+                    return;
+                }
+
+                string error;
+                if (!LoadSlotCore(currentPath, out error))
+                    throw new IOException("恢复完成，但重新加载失败：" + error);
+                RefreshBackupList(entry.FilePath);
+                SetStatus("已恢复所选快照；恢复前状态已另存为自动快照。");
+            }
+            catch (Exception ex)
+            {
+                ShowError("恢复快照失败", ex.Message);
+                UpdatePendingState();
+            }
+        }
+
+        private static string FormatSize(long bytes)
+        {
+            if (bytes < 1024)
+                return bytes.ToString() + " B";
+            return (bytes / 1024.0).ToString("0.0") + " KB";
+        }
+
+        private static bool BytesEqual(byte[] left, byte[] right)
+        {
+            if (left == null || right == null || left.Length != right.Length)
+                return false;
+            for (int index = 0; index < left.Length; index++)
+            {
+                if (left[index] != right[index])
+                    return false;
+            }
+            return true;
         }
 
         private void ProcessTimer_Tick(object sender, EventArgs e)
@@ -948,6 +1523,8 @@ namespace R3Trainer.UI
                 loadedValues = values;
                 PopulateEditor(values);
                 PopulateVariableList(save);
+                PopulateProgress(R3Progress.Read(save));
+                RefreshBackupList();
                 lblSlotInfo.Text = String.Format(
                     "已读取 {0}（{1}，页 0，变量 {2}，非零 {3}）",
                     Path.GetFileName(path),
@@ -988,7 +1565,112 @@ namespace R3Trainer.UI
                 displayedCharacterId = null;
             }
             updatingControls = false;
+            RefreshDiagnostics();
             UpdatePendingState();
+        }
+
+        private void PopulateProgress(R3ProgressInfo progress)
+        {
+            if (progress == null)
+            {
+                lblProgressStage.Text = "剧情阶段 VAR210：尚未读取";
+                lblProgressMap.Text = "地图编号 VAR194：尚未读取";
+                lblProgressScene.Text = "当前场景索引：尚未读取";
+                return;
+            }
+
+            string stageText = progress.StageValue < 0
+                ? "不存在"
+                : progress.StageValue.ToString() + " · " + progress.StageLabel;
+            string mapText = progress.MapValue < 0
+                ? "不存在"
+                : progress.MapValue.ToString() + "（脚本多入口写入，只读）";
+            lblProgressStage.Text = "剧情阶段 VAR210：" + stageText;
+            lblProgressMap.Text = "地图编号 VAR194：" + mapText;
+            lblProgressScene.Text = String.Format(
+                "当前场景索引：页 {0}，序号 {1}（只读）",
+                progress.ScenePage,
+                progress.SceneIndex);
+        }
+
+        private void RefreshDiagnostics()
+        {
+            if (listDiagnostics == null)
+                return;
+            if (loadedValues == null)
+            {
+                diagnosticResult = null;
+                listDiagnostics.Items.Clear();
+                lblDiagnosticSummary.Text = "尚未加载存档。";
+                lblDiagnosticSummary.ForeColor = SystemColors.ControlText;
+                UpdateDiagnosticButtons();
+                return;
+            }
+
+            CaptureDisplayedCharacterDraft();
+            List<R3CharacterDraft> drafts = new List<R3CharacterDraft>();
+            for (int index = 0; index < loadedValues.Characters.Count; index++)
+            {
+                R3CharacterId id = loadedValues.Characters[index].Definition.Id;
+                drafts.Add(characterDrafts[id]);
+            }
+
+            try
+            {
+                diagnosticResult = R3Diagnostics.Analyze(loadedValues, drafts);
+                listDiagnostics.BeginUpdate();
+                try
+                {
+                    listDiagnostics.Items.Clear();
+                    for (int index = 0; index < diagnosticResult.Issues.Count; index++)
+                    {
+                        R3DiagnosticIssue issue = diagnosticResult.Issues[index];
+                        ListViewItem item = new ListViewItem(issue.CharacterName);
+                        item.SubItems.Add(issue.ActionLabel);
+                        item.SubItems.Add(issue.Message);
+                        item.Tag = issue;
+                        listDiagnostics.Items.Add(item);
+                    }
+                }
+                finally
+                {
+                    listDiagnostics.EndUpdate();
+                }
+
+                if (diagnosticResult.Issues.Count == 0)
+                {
+                    lblDiagnosticSummary.Text = "体检通过：未发现可自动修复或需人工确认的问题。";
+                    lblDiagnosticSummary.ForeColor = Color.DarkGreen;
+                }
+                else
+                {
+                    lblDiagnosticSummary.Text = String.Format(
+                        "发现 {0} 项：可自动修复 {1} 项，需人工确认 {2} 项。",
+                        diagnosticResult.Issues.Count,
+                        diagnosticResult.AutoFixableCount,
+                        diagnosticResult.ManualReviewCount);
+                    lblDiagnosticSummary.ForeColor = diagnosticResult.AutoFixableCount > 0
+                        ? Color.DarkOrange
+                        : Color.Firebrick;
+                }
+            }
+            catch (Exception ex)
+            {
+                diagnosticResult = null;
+                listDiagnostics.Items.Clear();
+                lblDiagnosticSummary.Text = "无法完成体检：" + ex.Message;
+                lblDiagnosticSummary.ForeColor = Color.Firebrick;
+            }
+            UpdateDiagnosticButtons();
+        }
+
+        private void UpdateDiagnosticButtons()
+        {
+            if (btnFixDiagnostics == null)
+                return;
+            btnFixDiagnostics.Enabled = loadedValues != null
+                && diagnosticResult != null
+                && diagnosticResult.AutoFixableCount > 0;
         }
 
         private void CaptureDisplayedCharacterDraft()
@@ -1190,6 +1872,8 @@ namespace R3Trainer.UI
             btnLevelTo.Enabled = canUseGrowth;
             btnFillExp.Enabled = canUseGrowth;
             numTargetLevel.Enabled = canUseGrowth;
+            UpdateDiagnosticButtons();
+            UpdateHistoryButtons(running);
         }
 
         private void UpdateProcessState()
@@ -1243,6 +1927,9 @@ namespace R3Trainer.UI
             txtVarFilter.Text = String.Empty;
             listVars.Items.Clear();
             updatingControls = false;
+            RefreshDiagnostics();
+            PopulateProgress(null);
+            RefreshBackupList();
             UpdatePendingState();
         }
 
@@ -1310,6 +1997,7 @@ namespace R3Trainer.UI
                 RefreshCharacterSummary(R3CharacterId.Rance);
             }
             updatingControls = false;
+            RefreshDiagnostics();
             UpdatePendingState();
         }
 
@@ -1333,6 +2021,7 @@ namespace R3Trainer.UI
             cboCharacter.SelectedIndex = (int)id;
             ApplyCharacterDraftToControls(id);
             updatingControls = false;
+            RefreshDiagnostics();
             UpdatePendingState();
         }
 
@@ -1375,6 +2064,48 @@ namespace R3Trainer.UI
             {
                 return -1;
             }
+        }
+
+        internal int DiagnosticIssueCountForTest
+        {
+            get { return listDiagnostics.Items.Count; }
+        }
+
+        internal int AutoFixableIssueCountForTest
+        {
+            get { return diagnosticResult == null ? 0 : diagnosticResult.AutoFixableCount; }
+        }
+
+        internal bool CanFixDiagnosticsForTest
+        {
+            get { return btnFixDiagnostics.Enabled; }
+        }
+
+        internal int RepairDiagnosticsForTest()
+        {
+            return ApplyDiagnosticsRepair();
+        }
+
+        internal int BackupListCountForTest
+        {
+            get { return lvBackups.Items.Count; }
+        }
+
+        internal string CreateManualBackupForTest(string note)
+        {
+            if (currentPath == null || loadedValues == null)
+                return null;
+            BackupEntry entry = BackupHistory.CreateSnapshot(
+                currentPath,
+                SnapshotKind.Manual,
+                note);
+            RefreshBackupList(entry.FilePath);
+            return entry.FilePath;
+        }
+
+        internal void RefreshBackupsForTest()
+        {
+            RefreshBackupList();
         }
 
         internal string StatusForTest

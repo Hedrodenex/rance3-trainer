@@ -6,8 +6,10 @@ obj/
 *.asd
 *.bak
 *.tmp
+*.note.txt
 *.dmp
 *.log
+backups/
 
 .vs/
 .vscode/
