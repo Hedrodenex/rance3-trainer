@@ -1,0 +1,372 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+using R3Trainer.Core;
+using R3Trainer.Rance3;
+using R3Trainer.UI;
+
+namespace R3Trainer.Tests
+{
+    internal static class DpiSmoke
+    {
+        [DllImport("user32.dll")]
+        private static extern uint GetDpiForWindow(IntPtr window);
+
+        [DllImport("user32.dll")]
+        private static extern uint GetDpiForSystem();
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetThreadDpiAwarenessContext();
+
+        [DllImport("user32.dll")]
+        private static extern int GetAwarenessFromDpiAwarenessContext(IntPtr context);
+
+        [STAThread]
+        private static int Main(string[] args)
+        {
+            if (args.Length != 2)
+            {
+                Console.Error.WriteLine("Usage: R3DpiSmoke <screenshotPrefix> <resultPath>");
+                return 2;
+            }
+
+            string screenshotPrefix = args[0];
+            string resultPath = args[1];
+            string tempRoot = null;
+            try
+            {
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+
+                int systemDpi = (int)GetDpiForSystem();
+                int awareness = GetAwarenessFromDpiAwarenessContext(GetThreadDpiAwarenessContext());
+                Require(awareness != 0, "DPI 测试进程不是 DPI 感知进程。");
+                Require(systemDpi >= 96, "系统 DPI 无效。");
+                double scale = systemDpi / 96.0;
+
+                Require(DpiLayout.ScaleForDpi(115, 96) == 115, "96 DPI 缩放计算异常。");
+                Require(DpiLayout.ScaleForDpi(115, 120) == 144, "125% 缩放计算异常。");
+                Require(DpiLayout.ScaleForDpi(115, 144) == 172, "150% 缩放计算异常。");
+                Require(DpiLayout.ScaleForDpi(115, 168) == 201, "175% 缩放计算异常。");
+                Require(DpiLayout.ScaleForDpi(115, 192) == 230, "200% 缩放计算异常。");
+                VerifyScaleContract(96);
+                VerifyScaleContract(120);
+                VerifyScaleContract(144);
+                VerifyScaleContract(168);
+                VerifyScaleContract(192);
+
+                tempRoot = CreateTempGameDirectory();
+                using (TrainerForm form = new TrainerForm())
+                {
+                    form.SetGameDirectoryForTest(tempRoot);
+                    Require(form.SelectSlotForTest("RANCE3SA.asd"), "DPI 测试没有加载合成槽位。");
+                    form.SetEditorValuesForTest(999, 7, 69);
+                    form.Show();
+                    Application.DoEvents();
+
+                    Require(form.AutoScaleMode == AutoScaleMode.None &&
+                        form.AutoScaleDimensions == new SizeF(96F, 96F),
+                        "主窗体没有使用 96 DPI 设计基准的手工缩放。");
+                    RequireNear(form.ClientSize.Width, (int)Math.Round(900 * scale), 5, "主窗体宽度");
+                    RequireNear(form.ClientSize.Height, (int)Math.Round(650 * scale), 5, "主窗体高度");
+
+                    int windowDpi = (int)GetDpiForWindow(form.Handle);
+                    Require(windowDpi > 0, "主窗体 DPI 无效。");
+                    RequireNear(windowDpi, systemDpi, 2, "主窗体 DPI");
+
+                    TableLayoutPanel shell = form.Controls[0] as TableLayoutPanel;
+                    Require(shell != null, "主窗体根布局不是 TableLayoutPanel。");
+                    Control top = shell.GetControlFromPosition(0, 0);
+                    TabControl tabs = shell.GetControlFromPosition(0, 1) as TabControl;
+                    Control bottom = shell.GetControlFromPosition(0, 2);
+                    Require(top != null && tabs != null && bottom != null, "主窗体三段布局不完整。");
+                    Require(top.Bottom <= tabs.Top + 1, "顶部区域与标签页发生重叠。");
+                    Require(tabs.Bottom <= bottom.Top + 1, "标签页与底部按钮区发生重叠。");
+                    RequireNear(top.Height, (int)Math.Round(158 * scale), 4, "顶部区域高度");
+                    RequireNear(bottom.Height, (int)Math.Round(64 * scale), 4, "底部区域高度");
+
+                    NumericUpDown money = GetPrivateField<NumericUpDown>(form, "numMoney");
+                    NumericUpDown herb = GetPrivateField<NumericUpDown>(form, "numHealingHerb");
+                    RequireNear(money.Width, (int)Math.Round(168 * scale), 3, "金钱输入框宽度");
+                    RequireNear(herb.Width, (int)Math.Round(168 * scale), 3, "世色癌输入框宽度");
+
+                    tabs.SelectedIndex = 1;
+                    Application.DoEvents();
+
+                    ComboBox characters = GetPrivateField<ComboBox>(form, "cboCharacter");
+                    Require(
+                        characters.Width >= (int)Math.Round(400 * scale),
+                        "角色下拉框宽度不足：" + characters.Width);
+                    NumericUpDown charLevel = GetPrivateField<NumericUpDown>(form, "numCharLevel");
+                    NumericUpDown charExp = GetPrivateField<NumericUpDown>(form, "numCharExp");
+                    NumericUpDown charHp = GetPrivateField<NumericUpDown>(form, "numCharHp");
+                    NumericUpDown charSp = GetPrivateField<NumericUpDown>(form, "numCharSp");
+                    Require(
+                        charLevel.Width >= (int)Math.Round(220 * scale) &&
+                        charExp.Width >= (int)Math.Round(220 * scale) &&
+                        charHp.Width >= (int)Math.Round(220 * scale) &&
+                        charSp.Width >= (int)Math.Round(220 * scale),
+                        String.Format(
+                            "角色输入框宽度不足：{0}/{1}/{2}/{3}",
+                            charLevel.Width,
+                            charExp.Width,
+                            charHp.Width,
+                            charSp.Width));
+                    tabs.SelectedIndex = 0;
+                    Application.DoEvents();
+
+                    Button save = GetPrivateField<Button>(form, "btnSave");
+                    Button restore = GetPrivateField<Button>(form, "btnRestore");
+                    Button reset = GetPrivateField<Button>(form, "btnReset");
+                    Button browse = GetPrivateField<Button>(form, "btnBrowse");
+                    Button levelUp = GetPrivateField<Button>(form, "btnLevelUp");
+                    Button levelTo = GetPrivateField<Button>(form, "btnLevelTo");
+                    Button fillExp = GetPrivateField<Button>(form, "btnFillExp");
+                    RequireNear(save.Width, (int)Math.Round(108 * scale), 2, "保存按钮宽度");
+                    RequireNear(restore.Width, (int)Math.Round(116 * scale), 2, "恢复按钮宽度");
+                    RequireNear(reset.Width, (int)Math.Round(100 * scale), 2, "还原按钮宽度");
+                    RequireNear(browse.Width, (int)Math.Round(92 * scale), 2, "选择目录按钮宽度");
+                    RequireNear(levelUp.Width, (int)Math.Round(100 * scale), 2, "升一级按钮宽度");
+                    RequireNear(levelTo.Width, (int)Math.Round(116 * scale), 2, "升到目标等级按钮宽度");
+                    RequireNear(fillExp.Width, (int)Math.Round(136 * scale), 2, "补足经验按钮宽度");
+
+                    ComboBox slots = GetPrivateField<ComboBox>(form, "cboSlots");
+                    Require(
+                        slots.Width >= (int)Math.Round(560 * scale),
+                        "槽位下拉框宽度不足：" + slots.Width);
+
+                    ListView vars = GetPrivateField<ListView>(form, "listVars");
+                    RequireNear(vars.Columns[0].Width, (int)Math.Round(110 * scale), 2, "变量列表首列宽度");
+                    RequireNear(vars.Columns[1].Width, (int)Math.Round(100 * scale), 2, "变量列表值列宽度");
+
+                    VerifyVisibleChildren(form, "Form");
+                    int originalTab = tabs.SelectedIndex;
+                    for (int index = 0; index < tabs.TabPages.Count; index++)
+                    {
+                        tabs.SelectedIndex = index;
+                        form.Refresh();
+                        Application.DoEvents();
+                        VerifyVisibleChildren(tabs.TabPages[index], "Tab" + index);
+                        SaveControl(form, screenshotPrefix + "-tab" + index + ".png");
+                    }
+                    tabs.SelectedIndex = originalTab;
+
+                    SaveContainer saveData = SaveContainer.FromBytes(
+                        File.ReadAllBytes(Path.Combine(tempRoot, "RANCE3SA.asd")));
+                    R3LoadedValues loaded = R3Profile.Read(saveData);
+                    List<R3FieldChange> changes = R3Profile.BuildChanges(loaded, 999, 7, 69);
+                    using (ChangePreviewDialog preview = new ChangePreviewDialog(
+                        Path.Combine(tempRoot, "RANCE3SA.asd"),
+                        changes))
+                    {
+                        preview.Show();
+                        Application.DoEvents();
+                        Require(preview.AutoScaleMode == AutoScaleMode.None &&
+                            preview.AutoScaleDimensions == new SizeF(96F, 96F),
+                            "改动预览没有使用 96 DPI 设计基准的手工缩放。");
+                        RequireNear(
+                            preview.ClientSize.Width,
+                            (int)Math.Round(650 * scale),
+                            4,
+                            "改动预览宽度");
+                        RequireNear(
+                            preview.ClientSize.Height,
+                            (int)Math.Round(460 * scale),
+                            4,
+                            "改动预览高度");
+
+                        ListView changeList = FindFirst<ListView>(preview);
+                        Require(changeList != null, "改动预览缺少列表。");
+                        RequireNear(
+                            changeList.Columns[0].Width,
+                            (int)Math.Round(250 * scale),
+                            2,
+                            "改动预览项目列宽");
+                        Button previewCancel = FindButton(preview, "取消");
+                        Button previewOk = FindButton(preview, "写入存档");
+                        Require(previewCancel != null && previewOk != null, "改动预览缺少操作按钮。");
+                        RequireNear(
+                            previewCancel.Width,
+                            (int)Math.Round(88 * scale),
+                            2,
+                            "改动预览取消按钮宽度");
+                        RequireNear(
+                            previewOk.Width,
+                            (int)Math.Round(104 * scale),
+                            2,
+                            "改动预览写入按钮宽度");
+                        VerifyVisibleChildren(preview, "Preview");
+                        SaveControl(preview, screenshotPrefix + "-preview.png");
+                        preview.Close();
+                    }
+
+                    File.WriteAllText(
+                        resultPath,
+                        String.Format(
+                            "dpi.layout=OK\r\nawareness={0}\r\nsystemDpi={1}\r\nwindowDpi={2}\r\nclient={3}",
+                            awareness,
+                            systemDpi,
+                            windowDpi,
+                            form.ClientSize));
+                }
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                File.WriteAllText(resultPath, "FAILED: " + ex.Message);
+                return 1;
+            }
+            finally
+            {
+                DeleteTempRoot(tempRoot);
+            }
+        }
+
+        private static void VerifyScaleContract(int dpi)
+        {
+            double scale = dpi / 96.0;
+            int[] logicalValues =
+            {
+                900, 650, 158, 64, 168, 108, 92, 110, 250, 88,
+                100, 116, 136, 172, 106, 122, 142
+            };
+            for (int index = 0; index < logicalValues.Length; index++)
+            {
+                int logical = logicalValues[index];
+                int expected = (int)Math.Round(logical * scale);
+                int actual = DpiLayout.ScaleForDpi(logical, dpi);
+                if (actual != expected)
+                {
+                    throw new InvalidDataException(String.Format(
+                        "{0} DPI 缩放契约失败：logical={1} actual={2} expected={3}",
+                        dpi,
+                        logical,
+                        actual,
+                        expected));
+                }
+            }
+        }
+
+        private static string CreateTempGameDirectory()
+        {
+            string systemTemp = Path.GetFullPath(Path.GetTempPath());
+            string tempRoot = Path.GetFullPath(Path.Combine(
+                systemTemp,
+                "rance3-dpi-smoke-" + Guid.NewGuid().ToString("N")));
+            if (!tempRoot.StartsWith(systemTemp, StringComparison.OrdinalIgnoreCase))
+                throw new IOException("临时目录越界。");
+            Directory.CreateDirectory(tempRoot);
+            File.WriteAllBytes(
+                Path.Combine(tempRoot, "RANCE3SA.asd"),
+                TestFixtures.BuildSystem38Save());
+            File.WriteAllBytes(Path.Combine(tempRoot, "RANCE3.exe"), new byte[] { 1 });
+            File.WriteAllBytes(Path.Combine(tempRoot, "RANCE3SA.ALD"), new byte[] { 2 });
+            return tempRoot;
+        }
+
+        private static void DeleteTempRoot(string tempRoot)
+        {
+            if (String.IsNullOrEmpty(tempRoot) || !Directory.Exists(tempRoot))
+                return;
+            string systemTemp = Path.GetFullPath(Path.GetTempPath());
+            string resolved = Path.GetFullPath(tempRoot);
+            if (!resolved.StartsWith(systemTemp, StringComparison.OrdinalIgnoreCase))
+                throw new IOException("拒绝清理异常临时目录。");
+            Directory.Delete(resolved, true);
+        }
+
+        private static T GetPrivateField<T>(object instance, string name) where T : class
+        {
+            FieldInfo field = instance.GetType().GetField(
+                name,
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Require(field != null, "缺少字段：" + name);
+            T value = field.GetValue(instance) as T;
+            Require(value != null, "字段为空：" + name);
+            return value;
+        }
+
+        private static T FindFirst<T>(Control parent) where T : Control
+        {
+            for (int index = 0; index < parent.Controls.Count; index++)
+            {
+                T direct = parent.Controls[index] as T;
+                if (direct != null)
+                    return direct;
+                T nested = FindFirst<T>(parent.Controls[index]);
+                if (nested != null)
+                    return nested;
+            }
+            return null;
+        }
+
+        private static Button FindButton(Control parent, string text)
+        {
+            for (int index = 0; index < parent.Controls.Count; index++)
+            {
+                Button button = parent.Controls[index] as Button;
+                if (button != null && button.Text == text)
+                    return button;
+                Button nested = FindButton(parent.Controls[index], text);
+                if (nested != null)
+                    return nested;
+            }
+            return null;
+        }
+
+        private static void SaveControl(Control control, string path)
+        {
+            using (Bitmap bitmap = new Bitmap(control.Width, control.Height))
+            {
+                control.DrawToBitmap(bitmap, new Rectangle(Point.Empty, control.Size));
+                bitmap.Save(path, ImageFormat.Png);
+            }
+        }
+
+        private static void VerifyVisibleChildren(Control parent, string path)
+        {
+            for (int index = 0; index < parent.Controls.Count; index++)
+            {
+                Control child = parent.Controls[index];
+                if (!child.Visible)
+                    continue;
+
+                string childPath = path + "/" + child.GetType().Name;
+                Require(child.Width > 0 && child.Height > 0, "控件尺寸为零：" + childPath);
+                if (child.Left < 0 || child.Top < 0 ||
+                    child.Right > parent.ClientSize.Width + 1 ||
+                    child.Bottom > parent.ClientSize.Height + 1)
+                {
+                    throw new InvalidDataException(String.Format(
+                        "控件超出父容器：{0} bounds={1} parent={2}",
+                        childPath,
+                        child.Bounds,
+                        parent.ClientSize));
+                }
+                VerifyVisibleChildren(child, childPath);
+            }
+        }
+
+        private static void RequireNear(int actual, int expected, int tolerance, string label)
+        {
+            Require(Math.Abs(actual - expected) <= tolerance, String.Format(
+                "{0} 缩放异常：actual={1} expected={2} tolerance={3}",
+                label,
+                actual,
+                expected,
+                tolerance));
+        }
+
+        private static void Require(bool condition, string message)
+        {
+            if (!condition)
+                throw new InvalidDataException(message);
+        }
+    }
+}
+
