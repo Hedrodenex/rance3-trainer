@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Security.Cryptography;
+using R3Trainer.Rance3;
 
 namespace R3Trainer.Core
 {
@@ -18,6 +19,17 @@ namespace R3Trainer.Core
 
     public static class SaveWriter
     {
+        public static void ValidateBackupFile(string currentPath)
+        {
+            if (String.IsNullOrWhiteSpace(currentPath))
+                throw new ArgumentException("没有指定当前存档路径。", "currentPath");
+
+            string backupPath = Path.GetFullPath(currentPath) + ".bak";
+            if (!File.Exists(backupPath))
+                throw new FileNotFoundException("当前存档没有 .bak 备份。", backupPath);
+            ValidateBytes(File.ReadAllBytes(backupPath), ".bak 备份");
+        }
+
         public static SaveWriteResult Write(
             SaveContainer proposed,
             string currentPath,
@@ -201,7 +213,8 @@ namespace R3Trainer.Core
         {
             try
             {
-                SaveContainer.FromBytes(bytes);
+                SaveContainer save = SaveContainer.FromBytes(bytes);
+                R3Profile.ValidateRequiredFields(save);
             }
             catch (Exception ex)
             {

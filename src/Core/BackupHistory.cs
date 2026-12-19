@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using R3Trainer.Rance3;
 
 namespace R3Trainer.Core
 {
@@ -21,6 +22,8 @@ namespace R3Trainer.Core
         public SnapshotKind Kind { get; private set; }
         public string Note { get; private set; }
         public long Size { get; private set; }
+        public bool IsValid { get; private set; }
+        public string ValidationError { get; private set; }
 
         public string KindLabel
         {
@@ -40,7 +43,9 @@ namespace R3Trainer.Core
             DateTime timestamp,
             SnapshotKind kind,
             string note,
-            long size)
+            long size,
+            bool isValid,
+            string validationError)
         {
             FilePath = filePath;
             FileName = fileName;
@@ -48,6 +53,8 @@ namespace R3Trainer.Core
             Kind = kind;
             Note = note;
             Size = size;
+            IsValid = isValid;
+            ValidationError = validationError;
         }
     }
 
@@ -178,6 +185,12 @@ namespace R3Trainer.Core
                 throw new FileNotFoundException("找不到快照文件。", fullPath);
             if (!IsSnapshotFile(fullPath))
                 throw new InvalidOperationException("只能修改历史快照的备注。");
+            string validationError;
+            if (!TryValidateSnapshot(fullPath, out validationError))
+            {
+                throw new InvalidDataException(
+                    "该快照已损坏，不能修改备注：" + validationError);
+            }
 
             string cleanNote = CleanNote(note);
             string notePath = NotePathFor(fullPath);
@@ -220,7 +233,7 @@ namespace R3Trainer.Core
                 throw new FileNotFoundException("找不到当前存档。", fullCurrentPath);
 
             byte[] snapshotBytes = File.ReadAllBytes(fullSnapshotPath);
-            SaveContainer.FromBytes(snapshotBytes);
+            SaveContainer snapshot = ValidateSnapshotBytes(snapshotBytes);
             byte[] currentBytes = File.ReadAllBytes(fullCurrentPath);
             if (expectedCurrentBytes != null && !BytesEqual(currentBytes, expectedCurrentBytes))
             {
@@ -237,9 +250,8 @@ namespace R3Trainer.Core
                 currentBytes,
                 SnapshotKind.Auto,
                 "恢复前自动备份");
-            SaveContainer proposed = SaveContainer.FromBytes(snapshotBytes);
             SaveWriteResult writeResult = SaveWriter.Write(
-                proposed,
+                snapshot,
                 fullCurrentPath,
                 expectedCurrentBytes ?? currentBytes);
             if (!BytesEqual(File.ReadAllBytes(fullCurrentPath), snapshotBytes))
@@ -257,6 +269,7 @@ namespace R3Trainer.Core
             SnapshotKind requestedKind,
             string note)
         {
+            ValidateSnapshotBytes(bytes);
             string backupDirectory = GetBackupDirectory(savePath);
             Directory.CreateDirectory(backupDirectory);
 
@@ -285,7 +298,7 @@ namespace R3Trainer.Core
                 try
                 {
                     WriteAndFlush(tempPath, bytes);
-                    SaveContainer.Load(tempPath);
+                    ValidateSnapshotFile(tempPath);
                     try
                     {
                         File.Move(tempPath, candidate);
@@ -318,7 +331,8 @@ namespace R3Trainer.Core
             string[] files = Directory.GetFiles(backupDirectory, "original-*.asd");
             for (int index = 0; index < files.Length; index++)
             {
-                if (IsSnapshotFile(files[index]))
+                string error;
+                if (TryValidateSnapshot(files[index], out error))
                     return true;
             }
             return false;
@@ -392,14 +406,17 @@ namespace R3Trainer.Core
                 timestamp = File.GetLastWriteTime(filePath);
             }
 
-            FileInfo info = new FileInfo(filePath);
+            string validationError;
+            bool isValid = TryValidateSnapshot(filePath, out validationError);
             return new BackupEntry(
                 filePath,
                 fileName,
                 timestamp,
                 kind,
                 ReadNote(filePath),
-                info.Length);
+                ReadFileSize(filePath),
+                isValid,
+                validationError);
         }
 
         private static bool IsSnapshotFile(string filePath)
@@ -471,6 +488,49 @@ namespace R3Trainer.Core
             if (clean.Length > MaxNoteLength)
                 clean = clean.Substring(0, MaxNoteLength);
             return clean;
+        }
+
+        private static long ReadFileSize(string filePath)
+        {
+            try
+            {
+                return new FileInfo(filePath).Length;
+            }
+            catch
+            {
+                return 0;
+            }
+        }
+
+        private static SaveContainer ValidateSnapshotBytes(byte[] bytes)
+        {
+            SaveContainer save = SaveContainer.FromBytes(bytes);
+            R3Profile.ValidateRequiredFields(save);
+            return save;
+        }
+
+        private static void ValidateSnapshotFile(string filePath)
+        {
+            ValidateSnapshotBytes(File.ReadAllBytes(filePath));
+        }
+
+        private static bool TryValidateSnapshot(
+            string filePath,
+            out string error)
+        {
+            try
+            {
+                ValidateSnapshotFile(filePath);
+                error = String.Empty;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = String.IsNullOrEmpty(ex.Message)
+                    ? ex.GetType().Name
+                    : ex.Message;
+                return false;
+            }
         }
 
         private static void WriteAndFlush(string path, byte[] bytes)

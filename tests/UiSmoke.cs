@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Reflection;
 using System.Windows.Forms;
 using R3Trainer.Core;
 using R3Trainer.Rance3;
@@ -231,6 +232,62 @@ namespace R3Trainer.Tests
                     string manualPath = form.CreateManualBackupForTest("界面\n备注");
                     Assert(manualPath != null && form.BackupListCountForTest == 1,
                         "手动快照没有刷新到界面历史列表。");
+                    string invalidSnapshot = Path.Combine(
+                        BackupHistory.GetBackupDirectory(savePath),
+                        "manual-29990101-000000-000.asd");
+                    byte[] incomplete = TestFixtures.BuildSystem38Save();
+                    int pageOffset = BitConverter.ToInt32(
+                        incomplete,
+                        SaveContainer.VarSysOffset);
+                    incomplete[pageOffset] = 20;
+                    incomplete[pageOffset + 1] = 0;
+                    incomplete[pageOffset + 2] = 0;
+                    incomplete[pageOffset + 3] = 0;
+                    File.WriteAllBytes(invalidSnapshot, incomplete);
+                    form.RefreshBackupsForTest();
+                    Assert(form.BackupListCountForTest == 2,
+                        "损坏快照没有出现在界面历史列表。");
+
+                    BindingFlags privateInstance =
+                        BindingFlags.Instance | BindingFlags.NonPublic;
+                    ListView backups = (ListView)typeof(TrainerForm)
+                        .GetField("lvBackups", privateInstance)
+                        .GetValue(form);
+                    TextBox backupNote = (TextBox)typeof(TrainerForm)
+                        .GetField("txtBackupNote", privateInstance)
+                        .GetValue(form);
+                    Button saveBackupNote = (Button)typeof(TrainerForm)
+                        .GetField("btnSaveNote", privateInstance)
+                        .GetValue(form);
+                    Button restoreBackup = (Button)typeof(TrainerForm)
+                        .GetField("btnRestoreSnapshot", privateInstance)
+                        .GetValue(form);
+                    ListViewItem corruptItem = null;
+                    for (int index = 0; index < backups.Items.Count; index++)
+                    {
+                        if (backups.Items[index].SubItems[1].Text == "损坏")
+                        {
+                            corruptItem = backups.Items[index];
+                            break;
+                        }
+                    }
+                    Assert(corruptItem != null &&
+                        corruptItem.SubItems[3].Text.StartsWith(
+                            "无法读取：",
+                            StringComparison.Ordinal),
+                        "损坏快照没有显示类型和具体原因。");
+                    corruptItem.Selected = true;
+                    MethodInfo updateButtons = typeof(TrainerForm).GetMethod(
+                        "UpdateHistoryButtons",
+                        privateInstance,
+                        null,
+                        Type.EmptyTypes,
+                        null);
+                    updateButtons.Invoke(form, null);
+                    Assert(!backupNote.Enabled &&
+                        !saveBackupNote.Enabled &&
+                        !restoreBackup.Enabled,
+                        "损坏快照仍允许编辑备注或恢复。");
 
                     form.SetEditorValuesForTest(999, 5, 70);
                     Assert(form.PendingChangeCountForTest() == 1, "单项改动计数错误。");

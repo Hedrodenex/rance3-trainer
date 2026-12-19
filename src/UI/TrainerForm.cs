@@ -2424,6 +2424,15 @@ namespace R3Trainer.UI
                     MessageBoxIcon.Information);
                 return;
             }
+            try
+            {
+                SaveWriter.ValidateBackupFile(currentPath);
+            }
+            catch (Exception ex)
+            {
+                ShowError("备份文件无效", ex.Message);
+                return;
+            }
 
             string dirtyPart = HasUnsavedChanges()
                 ? "\r\n\r\n当前界面有未保存改动，继续将丢弃这些改动。"
@@ -2485,9 +2494,11 @@ namespace R3Trainer.UI
                             entry.Timestamp == DateTime.MinValue
                                 ? String.Empty
                                 : entry.Timestamp.ToString("yyyy-MM-dd HH:mm:ss"));
-                        item.SubItems.Add(entry.KindLabel);
+                        item.SubItems.Add(entry.IsValid ? entry.KindLabel : "损坏");
                         item.SubItems.Add(FormatSize(entry.Size));
-                        item.SubItems.Add(entry.Note);
+                        item.SubItems.Add(entry.IsValid
+                            ? entry.Note
+                            : "无法读取：" + entry.ValidationError);
                         item.Tag = entry;
                         lvBackups.Items.Add(item);
                         if (selectPath != null &&
@@ -2544,10 +2555,11 @@ namespace R3Trainer.UI
                 return;
             BackupEntry selected = SelectedBackup();
             bool hasSave = loadedValues != null && currentPath != null;
-            txtBackupNote.Enabled = selected != null;
-            btnSaveNote.Enabled = selected != null;
+            txtBackupNote.Enabled = selected != null && selected.IsValid;
+            btnSaveNote.Enabled = selected != null && selected.IsValid;
             btnSnapshotNow.Enabled = hasSave && !running;
-            btnRestoreSnapshot.Enabled = selected != null && hasSave && !running;
+            btnRestoreSnapshot.Enabled =
+                selected != null && selected.IsValid && hasSave && !running;
             btnRefreshBackups.Enabled = currentPath != null;
         }
 
@@ -2562,6 +2574,11 @@ namespace R3Trainer.UI
                     "没有选中快照",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information);
+                return;
+            }
+            if (!entry.IsValid)
+            {
+                ShowError("快照损坏", "该快照已损坏，不能编辑备注。");
                 return;
             }
             try
@@ -2616,6 +2633,11 @@ namespace R3Trainer.UI
                     "没有选中快照",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information);
+                return;
+            }
+            if (!entry.IsValid)
+            {
+                ShowError("快照损坏", "该快照已损坏，无法安全恢复。");
                 return;
             }
             if (currentPath == null || loadedBytes == null)

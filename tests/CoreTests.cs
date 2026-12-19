@@ -28,6 +28,8 @@ namespace R3Trainer.Tests
                 Console.WriteLine("growthAssistant=OK");
                 TestBackupHistory();
                 Console.WriteLine("backupHistory=OK");
+                TestR3RequiredFieldValidation();
+                Console.WriteLine("r3Validation=OK");
                 TestDiagnostics();
                 Console.WriteLine("diagnostics=OK");
                 TestProgress();
@@ -502,6 +504,149 @@ namespace R3Trainer.Tests
                     "损坏源存档创建快照");
                 Assert(!Directory.Exists(BackupHistory.GetBackupDirectory(corruptSource)),
                     "损坏源存档不应建立历史目录。");
+            }
+            finally
+            {
+                DeleteTempRoot(tempRoot);
+            }
+        }
+
+        private static byte[] BuildR3IncompleteSave()
+        {
+            byte[] bytes = TestFixtures.BuildSystem38Save();
+            int pageOffset = ReadInt32(bytes, SaveContainer.VarSysOffset);
+            WriteInt32(bytes, pageOffset, 20);
+            return bytes;
+        }
+
+        private static BackupEntry FindBackupEntry(
+            List<BackupEntry> entries,
+            string path)
+        {
+            for (int index = 0; index < entries.Count; index++)
+            {
+                if (String.Equals(
+                    entries[index].FilePath,
+                    path,
+                    StringComparison.OrdinalIgnoreCase))
+                    return entries[index];
+            }
+            return null;
+        }
+
+        private static void TestR3RequiredFieldValidation()
+        {
+            string tempRoot = CreateTempRoot("rance3-validation-tests-");
+            try
+            {
+                string savePath = Path.Combine(tempRoot, "RANCE3SA.asd");
+                byte[] valid = TestFixtures.BuildSystem38Save();
+                byte[] incomplete = BuildR3IncompleteSave();
+                File.WriteAllBytes(savePath, valid);
+
+                SaveContainer container = SaveContainer.FromBytes(incomplete);
+                SavePageInfo page;
+                Assert(container.TryGetPage(0, out page) && page.ValueCount == 10,
+                    "缺少 R3 字段的夹具应先通过容器结构解析。");
+                ExpectInvalidData(
+                    delegate { R3Profile.Read(container); },
+                    "第 0 页缺少 R3 必需字段");
+
+                string incompletePath = Path.Combine(tempRoot, "RANCE3SZ.asd");
+                File.WriteAllBytes(incompletePath, incomplete);
+                ExpectInvalidData(
+                    delegate { SaveWriter.Write(container, incompletePath, incomplete); },
+                    "写入缺少 R3 必需字段的候选存档");
+                Assert(BytesEqual(File.ReadAllBytes(incompletePath), incomplete) &&
+                    !File.Exists(incompletePath + ".tmp") &&
+                    !File.Exists(incompletePath + ".bak"),
+                    "缺少 R3 必需字段时不应写入或生成备份。");
+
+                File.WriteAllBytes(savePath + ".bak", incomplete);
+                ExpectInvalidData(
+                    delegate { SaveWriter.ValidateBackupFile(savePath); },
+                    ".bak 预检缺少 R3 必需字段");
+                ExpectInvalidData(
+                    delegate { SaveWriter.RestoreBackup(savePath, valid); },
+                    ".bak 恢复缺少 R3 必需字段");
+                Assert(BytesEqual(File.ReadAllBytes(savePath), valid) &&
+                    !File.Exists(savePath + ".before-restore.bak"),
+                    "拒绝缺少 R3 字段的 .bak 时不应改动当前存档或生成恢复前备份。");
+
+                string backupDirectory = BackupHistory.GetBackupDirectory(savePath);
+                Directory.CreateDirectory(backupDirectory);
+                string badContainer = Path.Combine(
+                    backupDirectory,
+                    "auto-29990101-000000-001.asd");
+                string incompleteSnapshot = Path.Combine(
+                    backupDirectory,
+                    "manual-29990101-000000-002.asd");
+                string invalidOriginal = Path.Combine(
+                    backupDirectory,
+                    "original-29990101-000000-003.asd");
+                File.WriteAllBytes(badContainer, new byte[] { 1, 2, 3 });
+                File.WriteAllBytes(incompleteSnapshot, incomplete);
+                File.WriteAllBytes(invalidOriginal, incomplete);
+
+                List<BackupEntry> entries = BackupHistory.List(savePath);
+                BackupEntry badContainerEntry = FindBackupEntry(entries, badContainer);
+                BackupEntry incompleteEntry = FindBackupEntry(entries, incompleteSnapshot);
+                BackupEntry invalidOriginalEntry = FindBackupEntry(entries, invalidOriginal);
+                Assert(badContainerEntry != null && !badContainerEntry.IsValid &&
+                    !String.IsNullOrEmpty(badContainerEntry.ValidationError),
+                    "历史列表没有标记容器损坏的快照。");
+                Assert(incompleteEntry != null && !incompleteEntry.IsValid &&
+                    !String.IsNullOrEmpty(incompleteEntry.ValidationError),
+                    "历史列表没有标记缺少 R3 必需字段的快照。");
+                Assert(invalidOriginalEntry != null && !invalidOriginalEntry.IsValid,
+                    "无效原始快照没有被标记为损坏。");
+
+                ExpectInvalidData(
+                    delegate
+                    {
+                        BackupHistory.SaveNote(
+                            incompleteSnapshot,
+                            "不应写入");
+                    },
+                    "给损坏快照写备注");
+                Assert(!File.Exists(incompleteSnapshot + ".note.txt"),
+                    "损坏快照仍被写入了备注文件。");
+
+                int countBeforeRestore = entries.Count;
+                ExpectInvalidData(
+                    delegate
+                    {
+                        BackupHistory.RestoreSnapshot(
+                            savePath,
+                            incompleteSnapshot,
+                            valid);
+                    },
+                    "恢复缺少 R3 必需字段的快照");
+                Assert(BytesEqual(File.ReadAllBytes(savePath), valid) &&
+                    BackupHistory.List(savePath).Count == countBeforeRestore,
+                    "拒绝无效快照后修改了存档或新增了恢复前快照。");
+
+                BackupEntry created = BackupHistory.CreateSnapshot(
+                    savePath,
+                    SnapshotKind.Manual,
+                    "有效原始快照");
+                Assert(created.Kind == SnapshotKind.Original && created.IsValid,
+                    "损坏的原始快照不应阻止创建新的有效原始快照。");
+
+                string incompleteSource = Path.Combine(tempRoot, "RANCE3SY.asd");
+                File.WriteAllBytes(incompleteSource, incomplete);
+                ExpectInvalidData(
+                    delegate
+                    {
+                        BackupHistory.CreateSnapshot(
+                            incompleteSource,
+                            SnapshotKind.Auto,
+                            "无效来源");
+                    },
+                    "从缺少 R3 必需字段的存档创建快照");
+                Assert(!Directory.Exists(
+                    BackupHistory.GetBackupDirectory(incompleteSource)),
+                    "缺少 R3 必需字段的源存档不应创建历史目录。");
             }
             finally
             {
@@ -1403,6 +1548,25 @@ namespace R3Trainer.Tests
                 return;
             }
             throw new InvalidDataException("预期失败但没有拒绝：" + name);
+        }
+
+        private static void ExpectInvalidData(Action action, string name)
+        {
+            try
+            {
+                action();
+            }
+            catch (InvalidDataException)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                throw new InvalidDataException(
+                    "预期为格式校验失败，但得到其他异常：" + name,
+                    ex);
+            }
+            throw new InvalidDataException("预期格式校验失败但没有拒绝：" + name);
         }
 
         private static string CreateTempRoot(string prefix)

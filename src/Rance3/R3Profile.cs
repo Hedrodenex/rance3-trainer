@@ -543,7 +543,7 @@ namespace R3Trainer.Rance3
         {
             if (save == null)
                 throw new ArgumentNullException("save");
-            EnsureRequiredFields(save);
+            ValidateRequiredFields(save);
 
             List<R3CharacterValues> characters = new List<R3CharacterValues>();
             for (int index = 0; index < characterDefinitions.Length; index++)
@@ -1110,7 +1110,7 @@ namespace R3Trainer.Rance3
                 throw new ArgumentNullException("changes");
 
             SaveContainer target = SaveContainer.FromBytes(originalBytes);
-            EnsureRequiredFields(target);
+            ValidateRequiredFields(target);
             SavePageInfo pageZero;
             if (!target.TryGetPage(0, out pageZero))
                 throw new InvalidDataException("存档中没有第 0 页数值变量。");
@@ -1484,8 +1484,11 @@ namespace R3Trainer.Rance3
             return false;
         }
 
-        private static void EnsureRequiredFields(SaveContainer save)
+        public static void ValidateRequiredFields(SaveContainer save)
         {
+            if (save == null)
+                throw new ArgumentNullException("save");
+
             SavePageInfo page;
             if (!save.TryGetPage(0, out page))
                 throw new InvalidDataException("存档中没有第 0 页数值变量。");
