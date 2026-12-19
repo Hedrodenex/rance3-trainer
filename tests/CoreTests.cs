@@ -347,6 +347,25 @@ namespace R3Trainer.Tests
                 Assert(BytesEqual(File.ReadAllBytes(savePath + ".bak"), bytes400),
                     "快照恢复没有保留 .bak。");
 
+                Assert(
+                    BackupHistory.IsCurrentSaveEqualToSnapshot(
+                        savePath,
+                        auto300.FilePath),
+                    "相同磁盘存档与快照未识别为一致。");
+                byte[] changedCurrent = (byte[])bytes300.Clone();
+                TestFixtures.SetValue(
+                    changedCurrent,
+                    pageOffset,
+                    R3Profile.Money,
+                    401);
+                File.WriteAllBytes(savePath, changedCurrent);
+                Assert(
+                    !BackupHistory.IsCurrentSaveEqualToSnapshot(
+                        savePath,
+                        auto300.FilePath),
+                    "当前磁盘存档变化后仍误判为与快照一致。");
+                File.WriteAllBytes(savePath, bytes300);
+
                 int countBeforeNoOp = BackupHistory.List(savePath).Count;
                 RestoreSnapshotResult noOp = BackupHistory.RestoreSnapshot(
                     savePath,

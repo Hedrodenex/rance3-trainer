@@ -27,6 +27,9 @@ namespace R3Trainer.Tests
                 File.WriteAllBytes(Path.Combine(tempRoot, "RANCE3.exe"), new byte[] { 1 });
                 File.WriteAllBytes(Path.Combine(tempRoot, "RANCE3SA.ALD"), new byte[] { 2 });
                 File.WriteAllBytes(savePath + ".bak", original);
+                File.WriteAllBytes(
+                    Path.Combine(tempRoot, "RANCE3SB.asd"),
+                    original);
 
                 using (TrainerForm form = new TrainerForm())
                 {
@@ -359,6 +362,80 @@ namespace R3Trainer.Tests
                     form.ResetFieldsForTest();
                     Assert(form.PendingChangeCountForTest() == 0, "还原字段后仍有改动。");
 
+                    Assert(!form.HasUnsavedChangesForTest(), "刚加载存档时不应有未保存改动。");
+                    form.SetEditorValuesForTest(999, 7, 70);
+                    Assert(form.HasUnsavedChangesForTest(), "修改后没有识别出未保存改动。");
+                    form.ResetFieldsForTest();
+                    Assert(!form.HasUnsavedChangesForTest(), "还原字段后仍保留未保存状态。");
+
+                    form.SetEditorValuesForTest(999, 7, 71);
+                    Assert(form.PendingChangeCountForTest() == -1 &&
+                        form.HasUnsavedChangesForTest(), "非法输入没有按未保存草稿处理。");
+                    form.ResetFieldsForTest();
+
+                    form.SetUnsavedDecisionForTest(UnsavedChangesDecision.Cancel);
+                    form.SetEditorValuesForTest(999, 7, 70);
+                    Assert(!form.SelectSlotForTest("RANCE3SB.asd"),
+                        "取消槽位切换后仍加载了目标存档。");
+                    Assert(
+                        form.SelectedSlotFileNameForTest == "RANCE3SA.asd" &&
+                        form.HasUnsavedChangesForTest(),
+                        "取消槽位切换后没有恢复旧槽位或草稿。");
+
+                    form.SetUnsavedDecisionForTest(UnsavedChangesDecision.Discard);
+                    Assert(form.SelectSlotForTest("RANCE3SB.asd"),
+                        "放弃改动后没有完成槽位切换。");
+                    Assert(!form.HasUnsavedChangesForTest() &&
+                        form.PendingChangeCountForTest() == 0,
+                        "放弃改动后草稿状态仍然存在。");
+                    Assert(form.SelectSlotForTest("RANCE3SA.asd"),
+                        "干净状态下无法切回原槽位。");
+
+                    form.SetEditorValuesForTest(999, 7, 70);
+                    form.SetUnsavedDecisionForTest(UnsavedChangesDecision.Cancel);
+                    form.ReloadForTest();
+                    Assert(form.HasUnsavedChangesForTest(),
+                        "取消重新读取后丢失了草稿。");
+
+                    form.SetUnsavedDecisionForTest(UnsavedChangesDecision.Discard);
+                    form.ReloadForTest();
+                    Assert(!form.HasUnsavedChangesForTest() &&
+                        form.PendingChangeCountForTest() == 0,
+                        "放弃改动后重新读取没有恢复基线。");
+
+                    form.SetEditorValuesForTest(999, 7, 70);
+                    bool saveCalled = false;
+                    form.SetUnsavedDecisionForTest(UnsavedChangesDecision.Save);
+                    form.SetSaveForUnsavedPromptForTest(delegate
+                    {
+                        saveCalled = true;
+                        return false;
+                    });
+                    form.ReloadForTest();
+                    Assert(saveCalled && form.HasUnsavedChangesForTest(),
+                        "保存失败后仍继续执行了重新读取。");
+
+                    saveCalled = false;
+                    form.SetUnsavedDecisionForTest(UnsavedChangesDecision.Save);
+                    form.SetSaveForUnsavedPromptForTest(delegate
+                    {
+                        saveCalled = true;
+                        return true;
+                    });
+                    form.ReloadForTest();
+                    Assert(saveCalled && !form.HasUnsavedChangesForTest() &&
+                        form.PendingChangeCountForTest() == 0,
+                        "保存成功后没有继续执行重新读取。");
+
+                    form.SetEditorValuesForTest(999, 7, 70);
+                    form.SetUnsavedDecisionForTest(UnsavedChangesDecision.Cancel);
+                    Assert(form.SimulateFormClosingForTest(),
+                        "取消关闭时窗体没有保留。");
+                    form.SetUnsavedDecisionForTest(UnsavedChangesDecision.Discard);
+                    Assert(!form.SimulateFormClosingForTest(),
+                        "放弃改动后关闭仍被错误阻止。");
+                    form.ResetFieldsForTest();
+
                     if (args.Length == 2 && args[0] == "--screenshot")
                     {
                         form.SetEditorValuesForTest(999, 7, 70);
@@ -393,6 +470,7 @@ namespace R3Trainer.Tests
                                 bitmap.Save(path, ImageFormat.Png);
                             }
                         }
+                        form.ResetFieldsForTest();
                         form.Close();
                     }
                 }

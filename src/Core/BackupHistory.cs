@@ -147,6 +147,27 @@ namespace R3Trainer.Core
             return entries;
         }
 
+        public static bool IsCurrentSaveEqualToSnapshot(
+            string currentPath,
+            string snapshotPath)
+        {
+            if (String.IsNullOrWhiteSpace(currentPath))
+                throw new ArgumentException("没有指定当前存档路径。", "currentPath");
+            if (String.IsNullOrWhiteSpace(snapshotPath))
+                throw new ArgumentException("没有指定快照路径。", "snapshotPath");
+
+            string fullCurrentPath = Path.GetFullPath(currentPath);
+            string fullSnapshotPath = Path.GetFullPath(snapshotPath);
+            if (!File.Exists(fullCurrentPath))
+                throw new FileNotFoundException("找不到当前存档。", fullCurrentPath);
+            if (!File.Exists(fullSnapshotPath))
+                throw new FileNotFoundException("找不到快照文件。", fullSnapshotPath);
+
+            return BytesEqual(
+                File.ReadAllBytes(fullCurrentPath),
+                File.ReadAllBytes(fullSnapshotPath));
+        }
+
         public static void SaveNote(string snapshotPath, string note)
         {
             if (String.IsNullOrWhiteSpace(snapshotPath))

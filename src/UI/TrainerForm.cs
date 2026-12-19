@@ -9,6 +9,13 @@ using R3Trainer.Rance3;
 
 namespace R3Trainer.UI
 {
+    internal enum UnsavedChangesDecision
+    {
+        Cancel,
+        Discard,
+        Save
+    }
+
     internal sealed class TrainerForm : Form
     {
         private const string AppVersion = "1.2.0";
@@ -100,6 +107,8 @@ namespace R3Trainer.UI
         private int advancedDraftValue;
         private List<KeyValuePair<int, ushort>> currentVariables =
             new List<KeyValuePair<int, ushort>>();
+        private UnsavedChangesDecision? testUnsavedDecision;
+        private Func<bool> testSaveForUnsavedPrompt;
 
         private sealed class SettingChoice
         {
@@ -190,6 +199,7 @@ namespace R3Trainer.UI
                 processTimer.Stop();
                 processTimer.Dispose();
             };
+            FormClosing += TrainerForm_FormClosing;
             UpdateProcessState();
             UpdatePendingState();
         }
@@ -1574,6 +1584,125 @@ namespace R3Trainer.UI
             parent.Controls.Add(input, labelColumn + 1, row);
         }
 
+        private bool HasUnsavedChanges()
+        {
+            if (loadedValues == null)
+                return false;
+            try
+            {
+                return BuildEditorChanges().Count > 0;
+            }
+            catch
+            {
+                return true;
+            }
+        }
+
+        private bool TryContinueAfterUnsavedPrompt(string action)
+        {
+            if (!HasUnsavedChanges())
+                return true;
+
+            bool allowSave = !ProcessGuard.IsGameRunning();
+            UnsavedChangesDecision decision =
+                AskUnsavedChangesDecision(action, allowSave);
+            if (decision == UnsavedChangesDecision.Cancel)
+                return false;
+            if (decision == UnsavedChangesDecision.Discard)
+                return true;
+
+            if (!allowSave)
+                return false;
+            Func<bool> testSave = testSaveForUnsavedPrompt;
+            if (testSave != null)
+            {
+                testSaveForUnsavedPrompt = null;
+                return testSave();
+            }
+            return TrySaveChanges();
+        }
+
+        private UnsavedChangesDecision AskUnsavedChangesDecision(
+            string action,
+            bool allowSave)
+        {
+            if (testUnsavedDecision.HasValue)
+            {
+                UnsavedChangesDecision testDecision = testUnsavedDecision.Value;
+                testUnsavedDecision = null;
+                if (!allowSave && testDecision == UnsavedChangesDecision.Save)
+                    return UnsavedChangesDecision.Cancel;
+                return testDecision;
+            }
+
+            if (allowSave)
+            {
+                DialogResult result = MessageBox.Show(
+                    this,
+                    "当前存档有未保存的改动。\r\n\r\n"
+                        + "选择“是”：先保存，再" + action + "。\r\n"
+                        + "选择“否”：放弃改动并" + action + "。\r\n"
+                        + "选择“取消”：留在当前界面。",
+                    "未保存改动",
+                    MessageBoxButtons.YesNoCancel,
+                    MessageBoxIcon.Warning,
+                    MessageBoxDefaultButton.Button3);
+                if (result == DialogResult.Yes)
+                    return UnsavedChangesDecision.Save;
+                if (result == DialogResult.No)
+                    return UnsavedChangesDecision.Discard;
+                return UnsavedChangesDecision.Cancel;
+            }
+
+            DialogResult discard = MessageBox.Show(
+                this,
+                "当前存档有未保存的改动。继续" + action + "会丢弃这些改动。\r\n\r\n"
+                    + "是否放弃改动并继续？",
+                "未保存改动",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning,
+                DestructiveDefaultButton);
+            return discard == DialogResult.Yes
+                ? UnsavedChangesDecision.Discard
+                : UnsavedChangesDecision.Cancel;
+        }
+
+        private void TrainerForm_FormClosing(
+            object sender,
+            FormClosingEventArgs e)
+        {
+            if (!TryContinueAfterUnsavedPrompt("关闭程序"))
+                e.Cancel = true;
+        }
+
+        private void RestoreCurrentSlotSelection()
+        {
+            if (String.IsNullOrEmpty(currentPath))
+                return;
+            updatingControls = true;
+            try
+            {
+                for (int index = 0; index < cboSlots.Items.Count; index++)
+                {
+                    R3SlotInfo slot = cboSlots.Items[index] as R3SlotInfo;
+                    if (slot != null && String.Equals(
+                        Path.GetFullPath(slot.FilePath),
+                        Path.GetFullPath(currentPath),
+                        StringComparison.OrdinalIgnoreCase))
+                    {
+                        cboSlots.SelectedIndex = index;
+                        break;
+                    }
+                }
+            }
+            finally
+            {
+                updatingControls = false;
+            }
+            SetStatus("已取消切换存档槽。");
+            UpdateProcessState();
+        }
+
         private void Browse_Click(object sender, EventArgs e)
         {
             using (FolderBrowserDialog dialog = new FolderBrowserDialog())
@@ -1584,6 +1713,8 @@ namespace R3Trainer.UI
                     dialog.SelectedPath = txtGameDir.Text;
                 if (dialog.ShowDialog(this) == DialogResult.OK)
                 {
+                    if (!TryContinueAfterUnsavedPrompt("切换游戏目录"))
+                        return;
                     txtGameDir.Text = dialog.SelectedPath;
                     LoadDirectory(dialog.SelectedPath);
                 }
@@ -1594,6 +1725,11 @@ namespace R3Trainer.UI
         {
             if (updatingControls)
                 return;
+            if (!TryContinueAfterUnsavedPrompt("切换存档槽"))
+            {
+                RestoreCurrentSlotSelection();
+                return;
+            }
             LoadSelectedSlot(true);
         }
 
@@ -1617,6 +1753,8 @@ namespace R3Trainer.UI
 
         private void LoadSlot_Click(object sender, EventArgs e)
         {
+            if (!TryContinueAfterUnsavedPrompt("重新读取存档"))
+                return;
             if (currentPath != null && File.Exists(currentPath))
             {
                 string error;
@@ -2168,13 +2306,18 @@ namespace R3Trainer.UI
 
         private void Save_Click(object sender, EventArgs e)
         {
+            TrySaveChanges();
+        }
+
+        private bool TrySaveChanges()
+        {
             if (loadedValues == null || currentPath == null)
-                return;
+                return false;
             if (ProcessGuard.IsGameRunning())
             {
                 ShowWarning("游戏正在运行", "检测到 RANCE3 正在运行。请先关闭游戏，再保存存档。");
                 UpdateProcessState();
-                return;
+                return false;
             }
 
             List<R3FieldChange> changes;
@@ -2185,7 +2328,7 @@ namespace R3Trainer.UI
             catch (Exception ex)
             {
                 ShowError("字段无效", ex.Message);
-                return;
+                return false;
             }
 
             if (changes.Count == 0)
@@ -2196,7 +2339,7 @@ namespace R3Trainer.UI
                     "没有改动",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information);
-                return;
+                return true;
             }
 
             string warningText = BuildWarningText(changes);
@@ -2210,7 +2353,7 @@ namespace R3Trainer.UI
                     MessageBoxIcon.Warning,
                     DestructiveDefaultButton);
                 if (warningAnswer != DialogResult.Yes)
-                    return;
+                    return false;
             }
 
             if (ContainsStoryItemChange(changes))
@@ -2224,7 +2367,7 @@ namespace R3Trainer.UI
                     MessageBoxIcon.Warning,
                     DestructiveDefaultButton);
                 if (storyAnswer != DialogResult.Yes)
-                    return;
+                    return false;
             }
 
             using (ChangePreviewDialog preview = new ChangePreviewDialog(currentPath, changes))
@@ -2232,7 +2375,7 @@ namespace R3Trainer.UI
                 if (preview.ShowDialog(this) != DialogResult.OK)
                 {
                     SetStatus("已取消写入，当前存档未改动。");
-                    return;
+                    return false;
                 }
             }
 
@@ -2251,11 +2394,13 @@ namespace R3Trainer.UI
                     throw new IOException("写入完成，但重新加载失败：" + error);
                 SetStatus("保存成功：" + Path.GetFileName(currentPath)
                     + "（" + changes.Count.ToString() + " 项改动，已创建 .bak 与历史快照）");
+                return true;
             }
             catch (Exception ex)
             {
                 ShowError("保存失败", ex.Message);
                 UpdatePendingState();
+                return false;
             }
         }
 
@@ -2280,9 +2425,13 @@ namespace R3Trainer.UI
                 return;
             }
 
+            string dirtyPart = HasUnsavedChanges()
+                ? "\r\n\r\n当前界面有未保存改动，继续将丢弃这些改动。"
+                : String.Empty;
             DialogResult answer = MessageBox.Show(
                 this,
-                "用 .bak 备份覆盖当前存档？\r\n\r\n恢复前会先把当前状态另存为历史快照和 .before-restore.bak。",
+                "用 .bak 备份覆盖当前存档？\r\n\r\n恢复前会先把当前状态另存为历史快照和 .before-restore.bak。"
+                    + dirtyPart,
                 "恢复上一份存档",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Warning,
@@ -2483,8 +2632,9 @@ namespace R3Trainer.UI
 
             try
             {
-                byte[] snapshotBytes = File.ReadAllBytes(entry.FilePath);
-                if (BytesEqual(snapshotBytes, loadedBytes))
+                if (BackupHistory.IsCurrentSaveEqualToSnapshot(
+                    currentPath,
+                    entry.FilePath))
                 {
                     MessageBox.Show(
                         this,
@@ -2498,12 +2648,16 @@ namespace R3Trainer.UI
                 string notePart = String.IsNullOrEmpty(entry.Note)
                     ? String.Empty
                     : "\r\n备注：" + entry.Note;
+                string dirtyPart = HasUnsavedChanges()
+                    ? "\r\n\r\n当前界面有未保存改动，继续将丢弃这些改动。"
+                    : String.Empty;
                 DialogResult answer = MessageBox.Show(
                     this,
                     "将用以下快照覆盖当前存档：\r\n"
                         + entry.Timestamp.ToString("yyyy-MM-dd HH:mm:ss")
                         + "（" + entry.KindLabel + "）" + notePart
-                        + "\r\n\r\n恢复前会先把当前存档另存为新的自动快照，可再次回退。是否继续？",
+                        + "\r\n\r\n恢复前会先把当前存档另存为新的自动快照，可再次回退。"
+                        + dirtyPart + "\r\n\r\n是否继续？",
                     "恢复快照",
                     MessageBoxButtons.YesNo,
                     MessageBoxIcon.Warning,
@@ -2544,18 +2698,6 @@ namespace R3Trainer.UI
             if (bytes < 1024)
                 return bytes.ToString() + " B";
             return (bytes / 1024.0).ToString("0.0") + " KB";
-        }
-
-        private static bool BytesEqual(byte[] left, byte[] right)
-        {
-            if (left == null || right == null || left.Length != right.Length)
-                return false;
-            for (int index = 0; index < left.Length; index++)
-            {
-                if (left[index] != right[index])
-                    return false;
-            }
-            return true;
         }
 
         private void ProcessTimer_Tick(object sender, EventArgs e)
@@ -3687,6 +3829,44 @@ namespace R3Trainer.UI
         {
             SavePageInfo page;
             return save.TryGetPage(pageNumber, out page) ? page.ValueCount : 0;
+        }
+
+        internal bool HasUnsavedChangesForTest()
+        {
+            return HasUnsavedChanges();
+        }
+
+        internal void SetUnsavedDecisionForTest(UnsavedChangesDecision decision)
+        {
+            testUnsavedDecision = decision;
+        }
+
+        internal void SetSaveForUnsavedPromptForTest(Func<bool> saveHandler)
+        {
+            testSaveForUnsavedPrompt = saveHandler;
+        }
+
+        internal void ReloadForTest()
+        {
+            LoadSlot_Click(null, EventArgs.Empty);
+        }
+
+        internal bool SimulateFormClosingForTest()
+        {
+            FormClosingEventArgs args = new FormClosingEventArgs(
+                CloseReason.UserClosing,
+                false);
+            TrainerForm_FormClosing(this, args);
+            return args.Cancel;
+        }
+
+        internal string SelectedSlotFileNameForTest
+        {
+            get
+            {
+                R3SlotInfo slot = cboSlots.SelectedItem as R3SlotInfo;
+                return slot == null ? String.Empty : slot.FileName;
+            }
         }
 
         internal void SetGameDirectoryForTest(string directory)
