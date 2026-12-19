@@ -1,11 +1,11 @@
-# v1.0.0 发布整理与开发说明
+# v1.1.0 开发说明与历史发布记录
 
-> 状态：v1.0.0 发布准备，功能范围沿用 v0.4.0 冻结范围
-> 日期：2026-12-18
+> 状态：v1.1.0 本地实现与离线回归完成，尚未提交、推送或发布
+> 日期：2026-12-19
 
 ## 当前范围
 
-`v1.0.0` 沿用 `v0.4.0` 冻结的功能范围，开放的可写字段保持不变：
+`v1.0.0` 沿用 `v0.4.0` 冻结的功能范围，开放的可写字段为：
 
 - 金钱 `VAR93`；
 - 世色癌 `VAR190`；
@@ -22,6 +22,18 @@
 - 莉娅：`VAR157/156/154/155`
 - 玛丽斯：`VAR168/167/165/166`
 - 美莉：`VAR179/178/176/177`
+
+## v1.1.0 物品、装备与省时设置
+
+- 新增三个数据/规则模块：`R3Items.cs`、`R3Switches.cs`、`R3Equipment.cs`；
+- 常用页加入 12 项物品数量/持有编辑和 5 项经脚本核实的设置；
+- `R3Profile` 扩展为统一汇总金钱、物品、设置、角色与装备草稿；
+- 新增“装备与属性”页，按角色过滤 30 个武器选项和 16 个防具选项；
+- 装备联动仅覆盖已核实的字段：武器→攻击/魔法力与必要气力，防具→防御力；
+- 兰斯盾牌 `VAR106` 只读；莉娅“女王之鞭”不自动联动必要气力；未知编号保留原值；
+- 体检新增装备编号、联动值、未核实必要气力和后期剧情装备检查，只有唯一规则的不一致值可自动填入修复草稿；
+- 汉化版作弊菜单开关在界面和预览中明确标注非原版日文功能，并保留非标准原值；
+- 版本元数据、程序集、窗口标题和测试入口同步到 `1.1.0` / `Invoke-V110Tests.ps1`。
 
 ## v0.4.0 健壮性加固
 
@@ -100,13 +112,14 @@
 
 ## 界面布局约束
 
-窗口标题为 `兰斯3 存档修改器 1.0.0`，标签页顺序为：
+窗口标题为 `兰斯3 存档修改器 1.1.0`，标签页顺序为：
 
 1. 常用
 2. 角色
-3. 只读变量
-4. 体检与进度
-5. 备份与恢复
+3. 装备与属性
+4. 只读变量
+5. 体检与进度
+6. 备份与恢复
 
 版式继续沿用 R2 的手工 DPI 方案：
 
@@ -128,24 +141,25 @@ pwsh -NoProfile -File scripts/build.ps1
 完整离线回归：
 
 ```powershell
-pwsh -NoProfile -File tests/Invoke-V100Tests.ps1
+pwsh -NoProfile -File tests/Invoke-V110Tests.ps1
 ```
 
 追加真实存档临时副本验证：
 
 ```powershell
-pwsh -NoProfile -File tests/Invoke-V100Tests.ps1 -RealSavePath <已有存档路径>
+pwsh -NoProfile -File tests/Invoke-V110Tests.ps1 -RealSavePath <已有存档路径>
 ```
 
 真实存档只读打开并复制到系统临时目录后测试，脚本结束前核对源文件 SHA-256 未变化。测试会生成并被 `.gitignore` 排除：
 
 - `build/ui-smoke.png`
 - `build/ui-smoke-character.png`
+- `build/ui-smoke-equipment.png`
 - `build/ui-smoke-vars.png`
 - `build/ui-smoke-diagnostics.png`
 - `build/ui-smoke-backup.png`
 - `build/dpi-smoke.txt`
-- `build/dpi-shot-tab0.png` 至 `build/dpi-shot-tab4.png`
+- `build/dpi-shot-tab0.png` 至 `build/dpi-shot-tab5.png`
 - `build/dpi-shot-preview.png`
 
 ## 写盘保证
@@ -163,9 +177,8 @@ pwsh -NoProfile -File tests/Invoke-V100Tests.ps1 -RealSavePath <已有存档路�
 
 ## 尚未验证
 
-- 用户对 `v1.0.0` 发布包的最终人工验收；
-- 游戏重新读取修改后的真实副本；
-- 更多正常进度存档对 `VAR194`、`VAR210` 和角色字段的交叉样本；
+- 用户对 `v1.1.0` 界面的最终人工验收；
+- 游戏重新读取修改后的真实副本（包括新物品、设置与装备字段）；
+- 更多正常进度存档对物品、装备、`VAR194`、`VAR210` 和角色字段的交叉样本；
 - 任何基础进度字段的独立写入安全性；
-- 物品、装备名称化与省时开关（计划在 `v1.1.0`）；
-- 公开仓库建立、tag、推送和 GitHub Release。
+- `v1.1.0` 的提交、tag、推送和 GitHub Release（需用户另行批准）。

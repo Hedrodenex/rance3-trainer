@@ -45,6 +45,40 @@ namespace R3Trainer.Tests
                     form.ResetFieldsForTest();
                     Assert(form.DiagnosticIssueCountForTest == 0,
                         "合规合成存档初始体检出现误报。");
+
+                    form.SetItemValueForTest(1, 7);
+                    Assert(form.PendingChangeCountForTest() == 1,
+                        "常用物品编辑没有进入待保存草稿。");
+                    form.ResetFieldsForTest();
+                    form.SetSettingValueForTest(3, 1);
+                    Assert(form.PendingChangeCountForTest() == 1,
+                        "汉化版省时开关没有进入待保存草稿。");
+                    form.ResetFieldsForTest();
+                    form.SelectWeaponForTest(R3CharacterId.Rance, 4);
+                    Assert(form.PendingChangeCountForTest() == 3,
+                        "兰斯武器选择没有只联动已核实的三个字段。");
+                    Assert(form.DiagnosticIssueCountForTest == 0,
+                        "合规武器联动后出现体检误报。");
+                    form.SelectArmorForTest(R3CharacterId.Rance, 3);
+                    Assert(form.PendingChangeCountForTest() == 5,
+                        "防具选择没有联动防御力并进入草稿。");
+                    form.ResetFieldsForTest();
+                    form.SelectWeaponForTest(R3CharacterId.Lia, 2);
+                    Assert(form.PendingChangeCountForTest() == 2,
+                        "莉娅女王之鞭不应自动改写必要气力。");
+                    Assert(form.DiagnosticIssueCountForTest == 1 &&
+                        form.AutoFixableIssueCountForTest == 0,
+                        "莉娅未核实必要气力没有列为人工确认。");
+                    form.ResetFieldsForTest();
+                    int maxChanged = form.ApplyMaxEquipmentForTest(false);
+                    Assert(maxChanged == 1 &&
+                        form.PendingChangeCountForTest() == 5,
+                        "当前角色最高属性配装没有只填入草稿。");
+                    Assert(form.DiagnosticIssueCountForTest == 2 &&
+                        form.AutoFixableIssueCountForTest == 0,
+                        "后期装备没有提示剧情分支风险。");
+                    form.ResetFieldsForTest();
+
                     string manualPath = form.CreateManualBackupForTest("界面\n备注");
                     Assert(manualPath != null && form.BackupListCountForTest == 1,
                         "手动快照没有刷新到界面历史列表。");
@@ -148,7 +182,7 @@ namespace R3Trainer.Tests
                     form.ResetFieldsForTest();
                     form.SetEditorValuesForTest(999, 7, 69);
                     TabControl allTabs = FindTabControl(form);
-                    Assert(allTabs != null && allTabs.TabPages.Count == 5,
+                    Assert(allTabs != null && allTabs.TabPages.Count == 6,
                         "标签页数量不正确。");
                     for (int index = 0; index < allTabs.TabPages.Count; index++)
                     {
@@ -194,7 +228,7 @@ namespace R3Trainer.Tests
 
                         string prefix = Path.GetFullPath(args[1]);
                         TabControl tabs = FindTabControl(form);
-                        Assert(tabs != null && tabs.TabPages.Count == 5, "标签页数量不正确。");
+                        Assert(tabs != null && tabs.TabPages.Count == 6, "标签页数量不正确。");
                         for (int index = 0; index < tabs.TabPages.Count; index++)
                         {
                             tabs.SelectedIndex = index;
@@ -222,7 +256,7 @@ namespace R3Trainer.Tests
             }
             catch (Exception ex)
             {
-                Console.Error.WriteLine("FAILED: " + ex.Message);
+                Console.Error.WriteLine("FAILED: " + ex);
                 return 1;
             }
             finally
@@ -239,6 +273,7 @@ namespace R3Trainer.Tests
             {
                 String.Empty,
                 "-character.png",
+                "-equipment.png",
                 "-vars.png",
                 "-diagnostics.png",
                 "-backup.png"

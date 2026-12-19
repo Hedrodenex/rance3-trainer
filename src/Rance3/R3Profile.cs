@@ -8,13 +8,19 @@ namespace R3Trainer.Rance3
     public enum R3FieldId
     {
         Money,
-        HealingHerb,
+        Consumable,
+        Setting,
         CharacterLevel,
         CharacterExp,
         CharacterHp,
         CharacterSp,
         CharacterHpDisplayMax,
-        CharacterSpDisplayMax
+        CharacterSpDisplayMax,
+        CharacterWeapon,
+        CharacterWeaponPower,
+        CharacterWeaponSpCost,
+        CharacterArmor,
+        CharacterArmorDefense
     }
 
     public enum R3CharacterId
@@ -48,6 +54,12 @@ namespace R3Trainer.Rance3
         public int SpPerLevel { get; private set; }
         public int SpBase { get; private set; }
         public int MaxRepresentableLevel { get; private set; }
+        public int WeaponVariable { get; private set; }
+        public int WeaponPowerVariable { get; private set; }
+        public int WeaponSpCostVariable { get; private set; }
+        public int ArmorVariable { get; private set; }
+        public int ArmorDefenseVariable { get; private set; }
+        public int ShieldVariable { get; private set; }
 
         internal R3CharacterDef(
             R3CharacterId id,
@@ -65,7 +77,13 @@ namespace R3Trainer.Rance3
             int hpPerLevel,
             int hpBase,
             int spPerLevel,
-            int spBase)
+            int spBase,
+            int weaponVariable,
+            int weaponPowerVariable,
+            int weaponSpCostVariable,
+            int armorVariable,
+            int armorDefenseVariable,
+            int shieldVariable)
         {
             Id = id;
             Name = name;
@@ -83,6 +101,12 @@ namespace R3Trainer.Rance3
             HpBase = hpBase;
             SpPerLevel = spPerLevel;
             SpBase = spBase;
+            WeaponVariable = weaponVariable;
+            WeaponPowerVariable = weaponPowerVariable;
+            WeaponSpCostVariable = weaponSpCostVariable;
+            ArmorVariable = armorVariable;
+            ArmorDefenseVariable = armorDefenseVariable;
+            ShieldVariable = shieldVariable;
             MaxRepresentableLevel = CalculateMaxRepresentableLevel(
                 hpPerLevel,
                 hpBase,
@@ -93,6 +117,21 @@ namespace R3Trainer.Rance3
         public bool HasStoredMaxima
         {
             get { return HpMaxVariable >= 0 && SpMaxVariable >= 0; }
+        }
+
+        public bool HasWeaponSpCost
+        {
+            get { return WeaponSpCostVariable >= 0; }
+        }
+
+        public bool HasShield
+        {
+            get { return ShieldVariable >= 0; }
+        }
+
+        public string WeaponPowerName
+        {
+            get { return HasWeaponSpCost ? "攻击力" : "魔法力"; }
         }
 
         public int MaximumGrowthLevel
@@ -164,6 +203,12 @@ namespace R3Trainer.Rance3
         public int? StoredHpMax { get; private set; }
         public int? StoredSpMax { get; private set; }
         public bool IsPresent { get; private set; }
+        public int WeaponId { get; private set; }
+        public int WeaponPower { get; private set; }
+        public int? WeaponSpCost { get; private set; }
+        public int ArmorId { get; private set; }
+        public int ArmorDefense { get; private set; }
+        public int? ShieldId { get; private set; }
 
         public long CalculatedHpMax
         {
@@ -183,7 +228,13 @@ namespace R3Trainer.Rance3
             int sp,
             int? storedHpMax,
             int? storedSpMax,
-            bool isPresent)
+            bool isPresent,
+            int weaponId,
+            int weaponPower,
+            int? weaponSpCost,
+            int armorId,
+            int armorDefense,
+            int? shieldId)
         {
             Definition = definition;
             Level = level;
@@ -193,6 +244,12 @@ namespace R3Trainer.Rance3
             StoredHpMax = storedHpMax;
             StoredSpMax = storedSpMax;
             IsPresent = isPresent;
+            WeaponId = weaponId;
+            WeaponPower = weaponPower;
+            WeaponSpCost = weaponSpCost;
+            ArmorId = armorId;
+            ArmorDefense = armorDefense;
+            ShieldId = shieldId;
         }
 
         public R3CharacterDraft ToDraft()
@@ -209,6 +266,11 @@ namespace R3Trainer.Rance3
         public int Sp { get; set; }
         public int? StoredHpMax { get; set; }
         public int? StoredSpMax { get; set; }
+        public int WeaponId { get; set; }
+        public int WeaponPower { get; set; }
+        public int? WeaponSpCost { get; set; }
+        public int ArmorId { get; set; }
+        public int ArmorDefense { get; set; }
 
         public static R3CharacterDraft FromValues(R3CharacterValues values)
         {
@@ -221,7 +283,12 @@ namespace R3Trainer.Rance3
                 Hp = values.Hp,
                 Sp = values.Sp,
                 StoredHpMax = values.StoredHpMax,
-                StoredSpMax = values.StoredSpMax
+                StoredSpMax = values.StoredSpMax,
+                WeaponId = values.WeaponId,
+                WeaponPower = values.WeaponPower,
+                WeaponSpCost = values.WeaponSpCost,
+                ArmorId = values.ArmorId,
+                ArmorDefense = values.ArmorDefense
             };
         }
 
@@ -234,7 +301,12 @@ namespace R3Trainer.Rance3
                 Hp = Hp,
                 Sp = Sp,
                 StoredHpMax = StoredHpMax,
-                StoredSpMax = StoredSpMax
+                StoredSpMax = StoredSpMax,
+                WeaponId = WeaponId,
+                WeaponPower = WeaponPower,
+                WeaponSpCost = WeaponSpCost,
+                ArmorId = ArmorId,
+                ArmorDefense = ArmorDefense
             };
         }
     }
@@ -294,8 +366,14 @@ namespace R3Trainer.Rance3
     public sealed class R3LoadedValues
     {
         public int Money { get; private set; }
-        public int HealingHerb { get; private set; }
+        public IList<int> Items { get; private set; }
+        public IList<int> Settings { get; private set; }
         public IList<R3CharacterValues> Characters { get; private set; }
+
+        public int HealingHerb
+        {
+            get { return Items[R3ItemCatalog.HealingHerbIndex]; }
+        }
 
         public int RanceHp { get { return Characters[0].Hp; } }
         public int RanceLevel { get { return Characters[0].Level; } }
@@ -303,11 +381,13 @@ namespace R3Trainer.Rance3
 
         internal R3LoadedValues(
             int money,
-            int healingHerb,
+            IList<int> items,
+            IList<int> settings,
             IList<R3CharacterValues> characters)
         {
             Money = money;
-            HealingHerb = healingHerb;
+            Items = items;
+            Settings = settings;
             Characters = characters;
         }
     }
@@ -353,7 +433,7 @@ namespace R3Trainer.Rance3
         public const int Money = 93;
         public const int RanceHp = 95;
         public const int RanceLevel = 100;
-        public const int HealingHerb = 190;
+        public const int HealingHerb = R3ItemCatalog.HealingHerbVariable;
         public const int MaxUInt16 = 65535;
         public const string GameExecutableName = "RANCE3.exe";
         public const string PrimaryAldName = "RANCE3SA.ALD";
@@ -365,28 +445,36 @@ namespace R3Trainer.Rance3
         {
             new R3CharacterDef(
                 R3CharacterId.Rance, "兰斯", 94, -1,
-                95, 96, 97, 98, 99, 100, 200, 0, 5, 20, 6, 30),
+                95, 96, 97, 98, 99, 100, 200, 0, 5, 20, 6, 30,
+                101, 102, 103, 104, 105, 106),
             new R3CharacterDef(
                 R3CharacterId.Cielle, "希露", -1, 94,
-                107, 108, 109, 110, 111, 112, 250, 0, 2, 14, 6, 30),
+                107, 108, 109, 110, 111, 112, 250, 0, 2, 14, 6, 30,
+                113, 114, -1, 115, 116, -1),
             new R3CharacterDef(
                 R3CharacterId.Kanami, "加奈美", 117, -1,
-                119, -1, 120, -1, 121, 122, 300, 42, 3, 20, 15, 50),
+                119, -1, 120, -1, 121, 122, 300, 42, 3, 20, 15, 50,
+                123, 124, 125, 126, 127, -1),
             new R3CharacterDef(
                 R3CharacterId.Shizuka, "志津香", 132, -1,
-                134, -1, 135, -1, 136, 137, 250, 60, 2, 14, 6, 30),
+                134, -1, 135, -1, 136, 137, 250, 60, 2, 14, 6, 30,
+                138, 139, -1, 140, 141, -1),
             new R3CharacterDef(
                 R3CharacterId.Sel, "赛尔", 142, -1,
-                144, -1, 145, -1, 146, 147, 200, 45, 2, 20, 4, 40),
+                144, -1, 145, -1, 146, 147, 200, 45, 2, 20, 4, 40,
+                148, 149, -1, 150, 151, -1),
             new R3CharacterDef(
                 R3CharacterId.Lia, "莉娅", 152, -1,
-                154, -1, 155, -1, 156, 157, 200, 36, 1, 20, 1, 30),
+                154, -1, 155, -1, 156, 157, 200, 36, 1, 20, 1, 30,
+                158, 159, 160, 161, 162, -1),
             new R3CharacterDef(
                 R3CharacterId.Maris, "玛丽斯", 163, -1,
-                165, -1, 166, -1, 167, 168, 200, 50, 3, 30, 6, 20),
+                165, -1, 166, -1, 167, 168, 200, 50, 3, 30, 6, 20,
+                169, 170, 171, 172, 173, -1),
             new R3CharacterDef(
                 R3CharacterId.Mili, "美莉", 174, -1,
-                176, -1, 177, -1, 178, 179, 200, 48, 5, 20, 6, 30)
+                176, -1, 177, -1, 178, 179, 200, 48, 5, 20, 6, 30,
+                180, 181, 182, 183, 184, -1)
         };
 
         public static IList<R3CharacterDef> Characters
@@ -459,6 +547,12 @@ namespace R3Trainer.Rance3
                 int? storedSpMax = definition.SpMaxVariable >= 0
                     ? (int?)save.GetValue(0, definition.SpMaxVariable)
                     : null;
+                int? weaponSpCost = definition.HasWeaponSpCost
+                    ? (int?)save.GetValue(0, definition.WeaponSpCostVariable)
+                    : null;
+                int? shieldId = definition.HasShield
+                    ? (int?)save.GetValue(0, definition.ShieldVariable)
+                    : null;
                 characters.Add(new R3CharacterValues(
                     definition,
                     save.GetValue(0, definition.LevelVariable),
@@ -467,12 +561,26 @@ namespace R3Trainer.Rance3
                     save.GetValue(0, definition.SpVariable),
                     storedHpMax,
                     storedSpMax,
-                    ReadPresence(save, definition)));
+                    ReadPresence(save, definition),
+                    save.GetValue(0, definition.WeaponVariable),
+                    save.GetValue(0, definition.WeaponPowerVariable),
+                    weaponSpCost,
+                    save.GetValue(0, definition.ArmorVariable),
+                    save.GetValue(0, definition.ArmorDefenseVariable),
+                    shieldId));
             }
+
+            List<int> items = new List<int>();
+            for (int index = 0; index < R3ItemCatalog.Items.Count; index++)
+                items.Add(save.GetValue(0, R3ItemCatalog.Items[index].VariableIndex));
+            List<int> settings = new List<int>();
+            for (int index = 0; index < R3SettingCatalog.Settings.Count; index++)
+                settings.Add(save.GetValue(0, R3SettingCatalog.Settings[index].VariableIndex));
 
             return new R3LoadedValues(
                 save.GetValue(0, Money),
-                save.GetValue(0, HealingHerb),
+                items.AsReadOnly(),
+                settings.AsReadOnly(),
                 characters.AsReadOnly());
         }
 
@@ -525,12 +633,41 @@ namespace R3Trainer.Rance3
         {
             if (original == null)
                 throw new ArgumentNullException("original");
+            List<int> items = new List<int>(original.Items);
+            items[R3ItemCatalog.HealingHerbIndex] = healingHerb;
+            return BuildAllChanges(
+                original,
+                money,
+                items,
+                new List<int>(original.Settings),
+                characterDrafts);
+        }
+
+        public static List<R3FieldChange> BuildAllChanges(
+            R3LoadedValues original,
+            int money,
+            IList<int> itemDrafts,
+            IList<int> settingDrafts,
+            IList<R3CharacterDraft> characterDrafts)
+        {
+            if (original == null)
+                throw new ArgumentNullException("original");
+            if (itemDrafts == null)
+                throw new ArgumentNullException("itemDrafts");
+            if (settingDrafts == null)
+                throw new ArgumentNullException("settingDrafts");
             if (characterDrafts == null)
                 throw new ArgumentNullException("characterDrafts");
             if (characterDrafts.Count != characterDefinitions.Length)
                 throw new ArgumentException("角色草稿数量与角色清单不一致。", "characterDrafts");
+            if (itemDrafts.Count != R3ItemCatalog.Items.Count)
+                throw new ArgumentException("物品草稿数量与物品清单不一致。", "itemDrafts");
+            if (settingDrafts.Count != R3SettingCatalog.Settings.Count)
+                throw new ArgumentException("设置草稿数量与设置清单不一致。", "settingDrafts");
 
-            List<R3FieldChange> changes = BuildBaseChanges(original, money, healingHerb);
+            List<R3FieldChange> changes = BuildMoneyChanges(original, money);
+            changes.AddRange(BuildItemChanges(original, itemDrafts));
+            changes.AddRange(BuildSettingChanges(original, settingDrafts));
             for (int index = 0; index < characterDefinitions.Length; index++)
             {
                 List<R3FieldChange> characterChanges = BuildCharacterChanges(
@@ -702,6 +839,13 @@ namespace R3Trainer.Rance3
                         maxWarning));
                 }
             }
+
+            AppendEquipmentChanges(
+                original,
+                draft,
+                definition,
+                characterIndex,
+                changes);
 
             return changes;
         }
@@ -899,12 +1043,28 @@ namespace R3Trainer.Rance3
             {
                 case Money:
                     return "金钱";
-                case HealingHerb:
-                    return "世色癌";
                 case R3Progress.MapVariable:
                     return "地图编号（只读）";
                 case R3Progress.StageVariable:
                     return "剧情阶段汇总（只读）";
+            }
+
+            for (int index = 0; index < R3ItemCatalog.Items.Count; index++)
+            {
+                R3ItemDef item = R3ItemCatalog.Items[index];
+                if (variableIndex == item.VariableIndex)
+                    return "物品：" + item.Name;
+            }
+            for (int index = 0; index < R3SettingCatalog.Settings.Count; index++)
+            {
+                R3SettingDef setting = R3SettingCatalog.Settings[index];
+                if (variableIndex == setting.VariableIndex)
+                {
+                    return String.Format(
+                        "设置：{0}（{1}）",
+                        setting.Name,
+                        setting.KindLabel);
+                }
             }
 
             for (int index = 0; index < characterDefinitions.Length; index++)
@@ -925,17 +1085,29 @@ namespace R3Trainer.Rance3
                     return definition.Name + "：当前 SP";
                 if (variableIndex == definition.SpMaxVariable)
                     return definition.Name + "：SP 上限/显示值";
+                if (variableIndex == definition.WeaponVariable)
+                    return definition.Name + "：武器编号";
+                if (variableIndex == definition.WeaponPowerVariable)
+                    return definition.Name + "：" + definition.WeaponPowerName;
+                if (definition.HasWeaponSpCost &&
+                    variableIndex == definition.WeaponSpCostVariable)
+                    return definition.Name + "：必要气力";
+                if (variableIndex == definition.ArmorVariable)
+                    return definition.Name + "：防具编号";
+                if (variableIndex == definition.ArmorDefenseVariable)
+                    return definition.Name + "：防御力";
+                if (definition.HasShield &&
+                    variableIndex == definition.ShieldVariable)
+                    return definition.Name + "：盾牌（只读）";
             }
             return String.Empty;
         }
 
-        private static List<R3FieldChange> BuildBaseChanges(
+        private static List<R3FieldChange> BuildMoneyChanges(
             R3LoadedValues original,
-            int money,
-            int healingHerb)
+            int money)
         {
             ValidateRawValue(money, "金钱");
-            ValidateRawValue(healingHerb, "世色癌数量");
 
             List<R3FieldChange> changes = new List<R3FieldChange>();
             if (money != original.Money)
@@ -952,19 +1124,84 @@ namespace R3Trainer.Rance3
                     money,
                     warning));
             }
+            return changes;
+        }
 
-            if (healingHerb != original.HealingHerb)
+        private static List<R3FieldChange> BuildItemChanges(
+            R3LoadedValues original,
+            IList<int> itemDrafts)
+        {
+            List<R3FieldChange> changes = new List<R3FieldChange>();
+            for (int index = 0; index < R3ItemCatalog.Items.Count; index++)
             {
-                string warning = healingHerb > 30
-                    ? "数量超过商店判断阈值 30；游戏不会继续出售，且极端值可能使后续逻辑异常。"
-                    : String.Empty;
+                R3ItemDef definition = R3ItemCatalog.Items[index];
+                int value = itemDrafts[index];
+                ValidateRawValue(value, definition.Name + "数量");
+                int oldValue = original.Items[index];
+                if (value == oldValue)
+                    continue;
+
+                string warning = String.Empty;
+                if (definition.ShopThreshold > 0 && value > definition.ShopThreshold)
+                {
+                    warning = String.Format(
+                        "数量超过商店判断阈值 {0}；游戏不会继续出售，且极端值可能使后续逻辑异常。",
+                        definition.ShopThreshold);
+                }
+                if (definition.IsBooleanFlag && value != 0 && value != 1)
+                {
+                    warning = AppendWarning(
+                        warning,
+                        "原版只把 1 认作持有；其他原始值会原样保存，但游戏内不会按正常道具显示。");
+                }
+                if (definition.VariableIndex == 258)
+                {
+                    warning = AppendWarning(
+                        warning,
+                        "等级露水直接增加游戏内等级，走独立机制，不等同于成长助手。");
+                }
                 changes.Add(new R3FieldChange(
-                    R3FieldId.HealingHerb,
+                    R3FieldId.Consumable,
                     -1,
-                    HealingHerb,
-                    "世色癌 VAR190",
-                    original.HealingHerb,
-                    healingHerb,
+                    definition.VariableIndex,
+                    String.Format("{0} VAR{1}", definition.Name, definition.VariableIndex),
+                    oldValue,
+                    value,
+                    warning));
+            }
+            return changes;
+        }
+
+        private static List<R3FieldChange> BuildSettingChanges(
+            R3LoadedValues original,
+            IList<int> settingDrafts)
+        {
+            List<R3FieldChange> changes = new List<R3FieldChange>();
+            for (int index = 0; index < R3SettingCatalog.Settings.Count; index++)
+            {
+                R3SettingDef definition = R3SettingCatalog.Settings[index];
+                int value = settingDrafts[index];
+                ValidateRawValue(value, definition.Name);
+                int oldValue = original.Settings[index];
+                if (value == oldValue)
+                    continue;
+
+                string warning = definition.HasOption(value)
+                    ? String.Empty
+                    : String.Format(
+                        "{0} 不是该设置的标准选项；会原样写入，但游戏只识别标准值。",
+                        value);
+                changes.Add(new R3FieldChange(
+                    R3FieldId.Setting,
+                    -1,
+                    definition.VariableIndex,
+                    String.Format(
+                        "{0} VAR{1}（{2}）",
+                        definition.Name,
+                        definition.VariableIndex,
+                        definition.KindLabel),
+                    oldValue,
+                    value,
                     warning));
             }
             return changes;
@@ -1008,6 +1245,18 @@ namespace R3Trainer.Rance3
                 ValidateRawValue(draft.StoredHpMax.Value, definition.Name + " HP 显示上限");
             if (draft.StoredSpMax.HasValue)
                 ValidateRawValue(draft.StoredSpMax.Value, definition.Name + " SP 显示上限");
+            ValidateRawValue(draft.WeaponId, definition.Name + "武器编号");
+            ValidateRawValue(
+                draft.WeaponPower,
+                definition.Name + definition.WeaponPowerName);
+            if (draft.WeaponSpCost.HasValue)
+            {
+                ValidateRawValue(
+                    draft.WeaponSpCost.Value,
+                    definition.Name + "必要气力");
+            }
+            ValidateRawValue(draft.ArmorId, definition.Name + "防具编号");
+            ValidateRawValue(draft.ArmorDefense, definition.Name + "防御力");
 
             long hpMax = definition.CalculateHpMax(draft.Level);
             long spMax = definition.CalculateSpMax(draft.Level);
@@ -1074,21 +1323,353 @@ namespace R3Trainer.Rance3
             if (!save.TryGetPage(0, out page))
                 throw new InvalidDataException("存档中没有第 0 页数值变量。");
 
-            int requiredMaximum = Math.Max(Money, HealingHerb);
+            int requiredMaximum = Money;
+            for (int index = 0; index < R3ItemCatalog.Items.Count; index++)
+            {
+                requiredMaximum = Math.Max(
+                    requiredMaximum,
+                    R3ItemCatalog.Items[index].VariableIndex);
+            }
+            for (int index = 0; index < R3SettingCatalog.Settings.Count; index++)
+            {
+                requiredMaximum = Math.Max(
+                    requiredMaximum,
+                    R3SettingCatalog.Settings[index].VariableIndex);
+            }
             for (int index = 0; index < characterDefinitions.Length; index++)
             {
                 R3CharacterDef definition = characterDefinitions[index];
-                requiredMaximum = Math.Max(requiredMaximum, definition.PresenceVariable);
-                requiredMaximum = Math.Max(requiredMaximum, definition.FollowPresenceVariable);
-                requiredMaximum = Math.Max(requiredMaximum, definition.HpVariable);
-                requiredMaximum = Math.Max(requiredMaximum, definition.HpMaxVariable);
-                requiredMaximum = Math.Max(requiredMaximum, definition.SpVariable);
-                requiredMaximum = Math.Max(requiredMaximum, definition.SpMaxVariable);
-                requiredMaximum = Math.Max(requiredMaximum, definition.ExpVariable);
-                requiredMaximum = Math.Max(requiredMaximum, definition.LevelVariable);
+                requiredMaximum = IncludeVariable(
+                    requiredMaximum,
+                    definition.PresenceVariable);
+                requiredMaximum = IncludeVariable(
+                    requiredMaximum,
+                    definition.FollowPresenceVariable);
+                requiredMaximum = IncludeVariable(
+                    requiredMaximum,
+                    definition.HpVariable);
+                requiredMaximum = IncludeVariable(
+                    requiredMaximum,
+                    definition.HpMaxVariable);
+                requiredMaximum = IncludeVariable(
+                    requiredMaximum,
+                    definition.SpVariable);
+                requiredMaximum = IncludeVariable(
+                    requiredMaximum,
+                    definition.SpMaxVariable);
+                requiredMaximum = IncludeVariable(
+                    requiredMaximum,
+                    definition.ExpVariable);
+                requiredMaximum = IncludeVariable(
+                    requiredMaximum,
+                    definition.LevelVariable);
+                requiredMaximum = IncludeVariable(
+                    requiredMaximum,
+                    definition.WeaponVariable);
+                requiredMaximum = IncludeVariable(
+                    requiredMaximum,
+                    definition.WeaponPowerVariable);
+                requiredMaximum = IncludeVariable(
+                    requiredMaximum,
+                    definition.WeaponSpCostVariable);
+                requiredMaximum = IncludeVariable(
+                    requiredMaximum,
+                    definition.ArmorVariable);
+                requiredMaximum = IncludeVariable(
+                    requiredMaximum,
+                    definition.ArmorDefenseVariable);
+                requiredMaximum = IncludeVariable(
+                    requiredMaximum,
+                    definition.ShieldVariable);
             }
             if (page.ValueCount <= requiredMaximum)
                 throw new InvalidDataException("第 0 页容量不足以包含已确认字段。");
+        }
+
+        private static int IncludeVariable(int currentMaximum, int variableIndex)
+        {
+            if (variableIndex < 0)
+                return currentMaximum;
+            return Math.Max(currentMaximum, variableIndex);
+        }
+
+        private static void AppendEquipmentChanges(
+            R3CharacterValues original,
+            R3CharacterDraft draft,
+            R3CharacterDef definition,
+            int characterIndex,
+            List<R3FieldChange> changes)
+        {
+            R3CharacterEquipmentCatalog catalog =
+                R3EquipmentCatalog.Get(definition.Id);
+            R3EquipmentOption weaponOption = draft.WeaponId == 0
+                ? null
+                : catalog.FindWeapon(draft.WeaponId);
+            R3EquipmentOption armorOption = draft.ArmorId == 0
+                ? null
+                : catalog.FindArmor(draft.ArmorId);
+
+            if (draft.WeaponId != original.WeaponId)
+            {
+                changes.Add(CreateCharacterChange(
+                    original,
+                    draft,
+                    characterIndex,
+                    R3FieldId.CharacterWeapon,
+                    definition.WeaponVariable,
+                    "武器编号",
+                    original.WeaponId,
+                    draft.WeaponId,
+                    BuildWeaponSelectionWarning(
+                        definition,
+                        draft.WeaponId,
+                        weaponOption)));
+            }
+
+            if (draft.WeaponPower != original.WeaponPower)
+            {
+                changes.Add(CreateCharacterChange(
+                    original,
+                    draft,
+                    characterIndex,
+                    R3FieldId.CharacterWeaponPower,
+                    definition.WeaponPowerVariable,
+                    definition.WeaponPowerName,
+                    original.WeaponPower,
+                    draft.WeaponPower,
+                    BuildWeaponPowerWarning(
+                        definition,
+                        draft.WeaponId,
+                        draft.WeaponPower,
+                        weaponOption)));
+            }
+
+            if (definition.HasWeaponSpCost)
+            {
+                int draftSpCost = draft.WeaponSpCost.HasValue
+                    ? draft.WeaponSpCost.Value
+                    : original.WeaponSpCost.Value;
+                if (draftSpCost != original.WeaponSpCost.Value)
+                {
+                    changes.Add(CreateCharacterChange(
+                        original,
+                        draft,
+                        characterIndex,
+                        R3FieldId.CharacterWeaponSpCost,
+                        definition.WeaponSpCostVariable,
+                        "必要气力",
+                        original.WeaponSpCost.Value,
+                        draftSpCost,
+                        BuildWeaponSpCostWarning(
+                            definition,
+                            draft.WeaponId,
+                            draftSpCost,
+                            weaponOption)));
+                }
+            }
+
+            if (draft.ArmorId != original.ArmorId)
+            {
+                changes.Add(CreateCharacterChange(
+                    original,
+                    draft,
+                    characterIndex,
+                    R3FieldId.CharacterArmor,
+                    definition.ArmorVariable,
+                    "防具编号",
+                    original.ArmorId,
+                    draft.ArmorId,
+                    BuildArmorSelectionWarning(
+                        definition,
+                        draft.ArmorId,
+                        armorOption)));
+            }
+
+            if (draft.ArmorDefense != original.ArmorDefense)
+            {
+                changes.Add(CreateCharacterChange(
+                    original,
+                    draft,
+                    characterIndex,
+                    R3FieldId.CharacterArmorDefense,
+                    definition.ArmorDefenseVariable,
+                    "防御力",
+                    original.ArmorDefense,
+                    draft.ArmorDefense,
+                    BuildArmorDefenseWarning(
+                        definition,
+                        draft.ArmorId,
+                        draft.ArmorDefense,
+                        armorOption)));
+            }
+        }
+
+        private static string BuildWeaponSelectionWarning(
+            R3CharacterDef definition,
+            int weaponId,
+            R3EquipmentOption option)
+        {
+            string warning = String.Empty;
+            if (weaponId != 0 && option == null)
+            {
+                warning = AppendWarning(
+                    warning,
+                    String.Format(
+                        "未识别武器编号 {0}；脚本未核实该武器，按草稿值原样保存。",
+                        weaponId));
+            }
+            if (option != null &&
+                definition.HasWeaponSpCost &&
+                !option.HasSpCost)
+            {
+                warning = AppendWarning(
+                    warning,
+                    String.Format(
+                        "武器“{0}”没有已确认的必要气力联动规则；选择时不会自动改写必要气力。",
+                        option.Name));
+            }
+            if (definition.Id == R3CharacterId.Rance &&
+                (weaponId == 7 || weaponId == 8))
+            {
+                warning = AppendWarning(
+                    warning,
+                    "该武器位于后期装备范围，可能影响剧情分支。");
+            }
+            return warning;
+        }
+
+        private static string BuildWeaponPowerWarning(
+            R3CharacterDef definition,
+            int weaponId,
+            int weaponPower,
+            R3EquipmentOption option)
+        {
+            string warning = String.Empty;
+            if (weaponId != 0 && option == null)
+            {
+                warning = AppendWarning(
+                    warning,
+                    "武器编号未识别，没有已核实的派生值联动规则；按草稿值原样保存。");
+            }
+            else if (option != null && weaponPower != option.Power)
+            {
+                warning = AppendWarning(
+                    warning,
+                    String.Format(
+                        "武器“{0}”（编号 {1}）的已核实{2}为 {3}，当前草稿为 {4}；可点击体检自动同步或人工核对。",
+                        option.Name,
+                        option.Id,
+                        definition.WeaponPowerName,
+                        option.Power,
+                        weaponPower));
+            }
+            if (definition.Id == R3CharacterId.Rance &&
+                (weaponId == 7 || weaponId == 8))
+            {
+                warning = AppendWarning(
+                    warning,
+                    "该武器位于后期装备范围，可能影响剧情分支。");
+            }
+            return warning;
+        }
+
+        private static string BuildWeaponSpCostWarning(
+            R3CharacterDef definition,
+            int weaponId,
+            int spCost,
+            R3EquipmentOption option)
+        {
+            string warning = String.Empty;
+            if (weaponId != 0 && option == null)
+            {
+                warning = AppendWarning(
+                    warning,
+                    "武器编号未识别，必要气力没有联动依据；按草稿值保存。");
+            }
+            else if (option != null && !option.HasSpCost)
+            {
+                warning = AppendWarning(
+                    warning,
+                    String.Format(
+                        "武器“{0}”没有已确认的必要气力联动规则；将按草稿值 {1} 保存，请人工确认。",
+                        option.Name,
+                        spCost));
+            }
+            else if (option != null && spCost != option.SpCost)
+            {
+                warning = AppendWarning(
+                    warning,
+                    String.Format(
+                        "武器“{0}”（编号 {1}）的已核实必要气力为 {2}，当前草稿为 {3}；可点击体检自动同步或人工核对。",
+                        option.Name,
+                        option.Id,
+                        option.SpCost,
+                        spCost));
+            }
+            if (definition.Id == R3CharacterId.Rance &&
+                (weaponId == 7 || weaponId == 8))
+            {
+                warning = AppendWarning(
+                    warning,
+                    "该武器位于后期装备范围，可能影响剧情分支。");
+            }
+            return warning;
+        }
+
+        private static string BuildArmorSelectionWarning(
+            R3CharacterDef definition,
+            int armorId,
+            R3EquipmentOption option)
+        {
+            string warning = String.Empty;
+            if (armorId != 0 && option == null)
+            {
+                warning = AppendWarning(
+                    warning,
+                    String.Format(
+                        "未识别防具编号 {0}；脚本未核实该防具，按草稿值原样保存。",
+                        armorId));
+            }
+            if (definition.Id == R3CharacterId.Rance && armorId == 6)
+            {
+                warning = AppendWarning(
+                    warning,
+                    "该防具位于后期装备范围，可能影响剧情分支。");
+            }
+            return warning;
+        }
+
+        private static string BuildArmorDefenseWarning(
+            R3CharacterDef definition,
+            int armorId,
+            int armorDefense,
+            R3EquipmentOption option)
+        {
+            string warning = String.Empty;
+            if (armorId != 0 && option == null)
+            {
+                warning = AppendWarning(
+                    warning,
+                    "防具编号未识别，没有已核实的防御力联动规则；按草稿值原样保存。");
+            }
+            else if (option != null && armorDefense != option.Power)
+            {
+                warning = AppendWarning(
+                    warning,
+                    String.Format(
+                        "防具“{0}”（编号 {1}）的已核实防御力为 {2}，当前草稿为 {3}；可点击体检自动同步或人工核对。",
+                        option.Name,
+                        option.Id,
+                        option.Power,
+                        armorDefense));
+            }
+            if (definition.Id == R3CharacterId.Rance && armorId == 6)
+            {
+                warning = AppendWarning(
+                    warning,
+                    "该防具位于后期装备范围，可能影响剧情分支。");
+            }
+            return warning;
         }
 
         private static string AppendWarning(string existing, string addition)

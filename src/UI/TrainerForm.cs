@@ -11,7 +11,7 @@ namespace R3Trainer.UI
 {
     internal sealed class TrainerForm : Form
     {
-        private const string AppVersion = "1.0.0";
+        private const string AppVersion = "1.1.0";
         internal const MessageBoxDefaultButton DestructiveDefaultButton =
             MessageBoxDefaultButton.Button2;
         private readonly Timer processTimer;
@@ -26,6 +26,16 @@ namespace R3Trainer.UI
         private Label lblSlotInfo;
         private NumericUpDown numMoney;
         private NumericUpDown numHealingHerb;
+        private NumericUpDown[] itemInputs = new NumericUpDown[0];
+        private ComboBox[] settingInputs = new ComboBox[0];
+        private ComboBox cboEquipmentCharacter;
+        private ComboBox cboEquipWeapon;
+        private ComboBox cboEquipArmor;
+        private Label lblShieldInfo;
+        private ListView listEquipmentDetails;
+        private Button btnMaxEquipment;
+        private Button btnMaxEquipmentAll;
+        private Label lblEquipmentNote;
         private ComboBox cboCharacter;
         private Label lblCharacterMax;
         private Label lblCharLevel;
@@ -72,6 +82,54 @@ namespace R3Trainer.UI
         private R3DiagnosticResult diagnosticResult;
         private List<KeyValuePair<int, ushort>> currentVariables =
             new List<KeyValuePair<int, ushort>>();
+
+        private sealed class SettingChoice
+        {
+            public int Value { get; private set; }
+            public string Label { get; private set; }
+
+            public SettingChoice(int value, string label)
+            {
+                Value = value;
+                Label = label;
+            }
+
+            public override string ToString()
+            {
+                return Label;
+            }
+        }
+
+        private sealed class EquipmentChoice
+        {
+            public int Id { get; private set; }
+            public int Power { get; private set; }
+            public int SpCost { get; private set; }
+            public bool HasSpCost { get; private set; }
+            public bool IsOriginalPlaceholder { get; private set; }
+            public string Label { get; private set; }
+
+            public EquipmentChoice(
+                int id,
+                int power,
+                int spCost,
+                bool hasSpCost,
+                bool isOriginalPlaceholder,
+                string label)
+            {
+                Id = id;
+                Power = power;
+                SpCost = spCost;
+                HasSpCost = hasSpCost;
+                IsOriginalPlaceholder = isOriginalPlaceholder;
+                Label = label;
+            }
+
+            public override string ToString()
+            {
+                return Label;
+            }
+        }
 
         public TrainerForm()
         {
@@ -202,6 +260,7 @@ namespace R3Trainer.UI
 
             BuildBasicPage(tabs);
             BuildCharacterPage(tabs);
+            BuildEquipmentPage(tabs);
             BuildVariablesPage(tabs);
             BuildDiagnosticsPage(tabs);
             BuildHistoryPage(tabs);
@@ -274,87 +333,159 @@ namespace R3Trainer.UI
             layout.Margin = new Padding(0);
             layout.Padding = new Padding(0);
             layout.ColumnCount = 2;
-            layout.RowCount = 3;
+            layout.RowCount = 2;
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 176F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 52F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 252F));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             basicPage.Controls.Add(layout);
 
-            GroupBox moneyGroup = new GroupBox();
-            moneyGroup.Text = "金钱";
-            moneyGroup.Dock = DockStyle.Fill;
-            moneyGroup.Margin = new Padding(0, 0, 8, 8);
-            moneyGroup.Padding = new Padding(12, 8, 12, 10);
-            layout.Controls.Add(moneyGroup, 0, 0);
-            AddBasicGroupField(
-                moneyGroup,
-                "金钱 VAR93",
-                "建议 0–60000；保留原始 16 位值，不静默截断。",
-                out numMoney);
-
             GroupBox itemGroup = new GroupBox();
-            itemGroup.Text = "消耗品";
+            itemGroup.Text = "金钱与常用物品（数量 / 持有）";
             itemGroup.Dock = DockStyle.Fill;
-            itemGroup.Margin = new Padding(8, 0, 0, 8);
-            itemGroup.Padding = new Padding(12, 8, 12, 10);
-            layout.Controls.Add(itemGroup, 1, 0);
-            AddBasicGroupField(
-                itemGroup,
-                "世色癌 VAR190",
-                "商店在数量 >30 时停止出售；范围 0–65535。",
-                out numHealingHerb);
+            itemGroup.Margin = new Padding(0, 0, 8, 8);
+            itemGroup.Padding = new Padding(10, 6, 10, 6);
+            layout.Controls.Add(itemGroup, 0, 0);
+
+            TableLayoutPanel itemFields = new TableLayoutPanel();
+            itemFields.Dock = DockStyle.Fill;
+            itemFields.Margin = new Padding(0);
+            itemFields.Padding = new Padding(0);
+            itemFields.ColumnCount = 4;
+            itemFields.RowCount = 7;
+            itemFields.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 128F));
+            itemFields.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 60F));
+            itemFields.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 128F));
+            itemFields.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 60F));
+            for (int row = 0; row < 7; row++)
+                itemFields.RowStyles.Add(new RowStyle(SizeType.Absolute, 29F));
+            itemGroup.Controls.Add(itemFields);
+
+            Label moneyLabel = new Label();
+            moneyLabel.Text = "金钱 VAR93";
+            moneyLabel.Dock = DockStyle.Fill;
+            moneyLabel.TextAlign = ContentAlignment.MiddleLeft;
+            moneyLabel.Margin = new Padding(0, 0, 4, 0);
+            itemFields.Controls.Add(moneyLabel, 0, 0);
+
+            numMoney = new NumericUpDown();
+            numMoney.Minimum = 0;
+            numMoney.Maximum = 65535;
+            numMoney.Dock = DockStyle.Fill;
+            numMoney.Margin = new Padding(0, 3, 6, 3);
+            numMoney.TextAlign = HorizontalAlignment.Right;
+            numMoney.ValueChanged += Editor_ValueChanged;
+            itemFields.Controls.Add(numMoney, 1, 0);
+            itemFields.SetColumnSpan(numMoney, 3);
+
+            itemInputs = new NumericUpDown[R3ItemCatalog.Items.Count];
+            for (int index = 0; index < R3ItemCatalog.Items.Count; index++)
+            {
+                int row = 1 + index / 2;
+                int labelColumn = (index % 2) * 2;
+                NumericUpDown input;
+                AddItemNumericField(
+                    itemFields,
+                    row,
+                    labelColumn,
+                    R3ItemCatalog.Items[index],
+                    out input);
+                itemInputs[index] = input;
+                if (R3ItemCatalog.Items[index].VariableIndex ==
+                    R3ItemCatalog.HealingHerbVariable)
+                {
+                    numHealingHerb = input;
+                }
+            }
+
+            GroupBox settingsGroup = new GroupBox();
+            settingsGroup.Text = "省时与速度（脚本实测）";
+            settingsGroup.Dock = DockStyle.Fill;
+            settingsGroup.Margin = new Padding(8, 0, 0, 8);
+            settingsGroup.Padding = new Padding(10, 6, 10, 6);
+            layout.Controls.Add(settingsGroup, 1, 0);
+
+            TableLayoutPanel settingsFields = new TableLayoutPanel();
+            settingsFields.Dock = DockStyle.Fill;
+            settingsFields.Margin = new Padding(0);
+            settingsFields.Padding = new Padding(0);
+            settingsFields.ColumnCount = 2;
+            settingsFields.RowCount = R3SettingCatalog.Settings.Count + 1;
+            settingsFields.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 224F));
+            settingsFields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            for (int row = 0; row < R3SettingCatalog.Settings.Count; row++)
+                settingsFields.RowStyles.Add(new RowStyle(SizeType.Absolute, 29F));
+            settingsFields.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            settingsGroup.Controls.Add(settingsFields);
+
+            settingInputs = new ComboBox[R3SettingCatalog.Settings.Count];
+            for (int index = 0; index < R3SettingCatalog.Settings.Count; index++)
+            {
+                R3SettingDef definition = R3SettingCatalog.Settings[index];
+                Label label = new Label();
+                label.Text = String.Format(
+                    "{0} VAR{1}（{2}）",
+                    definition.Name,
+                    definition.VariableIndex,
+                    definition.IsOriginal ? "原版" : "汉化版");
+                label.Dock = DockStyle.Fill;
+                label.TextAlign = ContentAlignment.MiddleLeft;
+                label.Margin = new Padding(0, 0, 4, 0);
+                settingsFields.Controls.Add(label, 0, index);
+
+                ComboBox combo = new ComboBox();
+                combo.DropDownStyle = ComboBoxStyle.DropDownList;
+                combo.Dock = DockStyle.Fill;
+                combo.Margin = new Padding(0, 3, 6, 3);
+                combo.SelectedIndexChanged += Setting_SelectedIndexChanged;
+                settingsFields.Controls.Add(combo, 1, index);
+                settingInputs[index] = combo;
+            }
+
+            Label settingNote = new Label();
+            settingNote.Dock = DockStyle.Fill;
+            settingNote.TextAlign = ContentAlignment.TopLeft;
+            settingNote.Margin = new Padding(0, 4, 0, 0);
+            settingNote.Text =
+                "来源：原版营地设置 VAR31/202；VAR543–545 为目标汉化版内置菜单，不是原版日文功能。"
+                + "均可在营地菜单改回；非标准原值会保留。";
+            settingsFields.Controls.Add(settingNote, 0, R3SettingCatalog.Settings.Count);
+            settingsFields.SetColumnSpan(settingNote, 2);
 
             Label bounds = new Label();
             bounds.Dock = DockStyle.Fill;
-            bounds.TextAlign = ContentAlignment.MiddleLeft;
+            bounds.TextAlign = ContentAlignment.TopLeft;
             bounds.Margin = new Padding(0, 0, 0, 0);
-            bounds.Text = "所有改动先经过统一差异预览，确认后生成 .bak 并原子写入；原始字段范围均为 0–65535。";
+            bounds.Text =
+                "所有改动先经过统一差异预览，确认后生成 .bak 并原子写入；原始字段范围均为 0–65535，不静默截断。"
+                + "\r\n物品数量超过商店阈值只提示边界警告；超钢铁饮料原版只把 1 视为持有，其他原值会保留。"
+                + "\r\n最高属性装备配装只填草稿，可能涉及后期装备并影响剧情分支。";
             layout.Controls.Add(bounds, 0, 1);
             layout.SetColumnSpan(bounds, 2);
         }
 
-        private void AddBasicGroupField(
-            GroupBox group,
-            string labelText,
-            string noteText,
+        private void AddItemNumericField(
+            TableLayoutPanel parent,
+            int row,
+            int labelColumn,
+            R3ItemDef item,
             out NumericUpDown input)
         {
-            TableLayoutPanel fields = new TableLayoutPanel();
-            fields.Dock = DockStyle.Fill;
-            fields.Margin = new Padding(0);
-            fields.ColumnCount = 2;
-            fields.RowCount = 2;
-            fields.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150F));
-            fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            fields.RowStyles.Add(new RowStyle(SizeType.Absolute, 38F));
-            fields.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-
             Label label = new Label();
-            label.Text = labelText;
+            label.Text = String.Format("{0} VAR{1}", item.Name, item.VariableIndex);
             label.Dock = DockStyle.Fill;
             label.TextAlign = ContentAlignment.MiddleLeft;
-            label.Margin = new Padding(0, 0, 8, 0);
-            fields.Controls.Add(label, 0, 0);
+            label.Margin = new Padding(0, 0, 4, 0);
+            parent.Controls.Add(label, labelColumn, row);
 
             input = new NumericUpDown();
             input.Minimum = 0;
             input.Maximum = 65535;
             input.Dock = DockStyle.Fill;
-            input.Margin = new Padding(0, 4, 10, 4);
+            input.Margin = new Padding(0, 3, 2, 3);
             input.TextAlign = HorizontalAlignment.Right;
             input.ValueChanged += Editor_ValueChanged;
-            fields.Controls.Add(input, 1, 0);
-
-            Label note = new Label();
-            note.Text = noteText;
-            note.Dock = DockStyle.Fill;
-            note.TextAlign = ContentAlignment.TopLeft;
-            note.Margin = new Padding(0, 4, 6, 0);
-            fields.Controls.Add(note, 0, 1);
-            fields.SetColumnSpan(note, 2);
-            group.Controls.Add(fields);
+            parent.Controls.Add(input, labelColumn + 1, row);
         }
 
         private void BuildCharacterPage(TabControl tabs)
@@ -541,6 +672,150 @@ namespace R3Trainer.UI
             roleNote.Text = "未入队角色仍可手动编辑已存储字段，但成长助手禁用。";
             roleNote.Margin = new Padding(0, 4, 0, 0);
             attributesLayout.Controls.Add(roleNote, 0, 3);
+        }
+
+        private void BuildEquipmentPage(TabControl tabs)
+        {
+            TabPage equipmentPage = new TabPage("装备与属性");
+            equipmentPage.Padding = new Padding(10);
+            tabs.TabPages.Add(equipmentPage);
+
+            TableLayoutPanel root = new TableLayoutPanel();
+            root.Dock = DockStyle.Fill;
+            root.Margin = new Padding(0);
+            root.Padding = new Padding(0);
+            root.ColumnCount = 1;
+            root.RowCount = 4;
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 44F));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 138F));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 58F));
+            equipmentPage.Controls.Add(root);
+
+            TableLayoutPanel top = new TableLayoutPanel();
+            top.Dock = DockStyle.Fill;
+            top.Margin = new Padding(0);
+            top.ColumnCount = 4;
+            top.RowCount = 1;
+            top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 190F));
+            top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160F));
+            top.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            root.Controls.Add(top, 0, 0);
+
+            Label characterLabel = new Label();
+            characterLabel.Text = "角色";
+            characterLabel.AutoSize = true;
+            characterLabel.Anchor = AnchorStyles.Left;
+            characterLabel.Margin = new Padding(0, 0, 10, 0);
+            top.Controls.Add(characterLabel, 0, 0);
+
+            cboEquipmentCharacter = new ComboBox();
+            cboEquipmentCharacter.DropDownStyle = ComboBoxStyle.DropDownList;
+            cboEquipmentCharacter.Dock = DockStyle.Fill;
+            cboEquipmentCharacter.Margin = new Padding(0, 5, 10, 5);
+            cboEquipmentCharacter.SelectedIndexChanged += EquipmentCharacter_SelectedIndexChanged;
+            top.Controls.Add(cboEquipmentCharacter, 1, 0);
+
+            btnMaxEquipment = new Button();
+            btnMaxEquipment.Text = "当前角色最高属性装备";
+            btnMaxEquipment.Dock = DockStyle.Fill;
+            btnMaxEquipment.Margin = new Padding(4, 4, 4, 4);
+            btnMaxEquipment.Click += MaxEquipment_Click;
+            top.Controls.Add(btnMaxEquipment, 2, 0);
+
+            btnMaxEquipmentAll = new Button();
+            btnMaxEquipmentAll.Text = "全员最高属性装备";
+            btnMaxEquipmentAll.Dock = DockStyle.Fill;
+            btnMaxEquipmentAll.Margin = new Padding(4, 4, 0, 4);
+            btnMaxEquipmentAll.Click += MaxEquipment_Click;
+            top.Controls.Add(btnMaxEquipmentAll, 3, 0);
+
+            GroupBox gearGroup = new GroupBox();
+            gearGroup.Text = "武器与防具（按角色过滤，只联动已核实字段）";
+            gearGroup.Dock = DockStyle.Fill;
+            gearGroup.Margin = new Padding(0, 0, 0, 8);
+            gearGroup.Padding = new Padding(10, 4, 10, 4);
+            root.Controls.Add(gearGroup, 0, 1);
+
+            TableLayoutPanel gearLayout = new TableLayoutPanel();
+            gearLayout.Dock = DockStyle.Fill;
+            gearLayout.Margin = new Padding(0);
+            gearLayout.Padding = new Padding(0);
+            gearLayout.ColumnCount = 2;
+            gearLayout.RowCount = 3;
+            gearLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 82F));
+            gearLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            for (int row = 0; row < 3; row++)
+                gearLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
+            gearGroup.Controls.Add(gearLayout);
+
+            Label weaponLabel = new Label();
+            weaponLabel.Text = "武器";
+            weaponLabel.Dock = DockStyle.Fill;
+            weaponLabel.TextAlign = ContentAlignment.MiddleLeft;
+            weaponLabel.Margin = new Padding(0, 0, 6, 0);
+            gearLayout.Controls.Add(weaponLabel, 0, 0);
+
+            cboEquipWeapon = new ComboBox();
+            cboEquipWeapon.DropDownStyle = ComboBoxStyle.DropDownList;
+            cboEquipWeapon.Dock = DockStyle.Fill;
+            cboEquipWeapon.Margin = new Padding(0, 4, 0, 4);
+            cboEquipWeapon.SelectedIndexChanged += Weapon_SelectedIndexChanged;
+            gearLayout.Controls.Add(cboEquipWeapon, 1, 0);
+
+            Label armorLabel = new Label();
+            armorLabel.Text = "防具";
+            armorLabel.Dock = DockStyle.Fill;
+            armorLabel.TextAlign = ContentAlignment.MiddleLeft;
+            armorLabel.Margin = new Padding(0, 0, 6, 0);
+            gearLayout.Controls.Add(armorLabel, 0, 1);
+
+            cboEquipArmor = new ComboBox();
+            cboEquipArmor.DropDownStyle = ComboBoxStyle.DropDownList;
+            cboEquipArmor.Dock = DockStyle.Fill;
+            cboEquipArmor.Margin = new Padding(0, 4, 0, 4);
+            cboEquipArmor.SelectedIndexChanged += Armor_SelectedIndexChanged;
+            gearLayout.Controls.Add(cboEquipArmor, 1, 1);
+
+            Label shieldLabel = new Label();
+            shieldLabel.Text = "盾牌";
+            shieldLabel.Dock = DockStyle.Fill;
+            shieldLabel.TextAlign = ContentAlignment.MiddleLeft;
+            shieldLabel.Margin = new Padding(0, 0, 6, 0);
+            gearLayout.Controls.Add(shieldLabel, 0, 2);
+
+            lblShieldInfo = new Label();
+            lblShieldInfo.Dock = DockStyle.Fill;
+            lblShieldInfo.TextAlign = ContentAlignment.MiddleLeft;
+            lblShieldInfo.Margin = new Padding(0, 0, 0, 0);
+            lblShieldInfo.Text = "加载存档后显示盾牌信息（只读）。";
+            gearLayout.Controls.Add(lblShieldInfo, 1, 2);
+
+            listEquipmentDetails = new ListView();
+            listEquipmentDetails.Dock = DockStyle.Fill;
+            listEquipmentDetails.View = View.Details;
+            listEquipmentDetails.FullRowSelect = true;
+            listEquipmentDetails.MultiSelect = false;
+            listEquipmentDetails.HideSelection = false;
+            listEquipmentDetails.GridLines = true;
+            listEquipmentDetails.Columns.Add("字段", 110);
+            listEquipmentDetails.Columns.Add("变量", 90);
+            listEquipmentDetails.Columns.Add("草稿值", 160);
+            listEquipmentDetails.Columns.Add("说明/联动规则", 460);
+            listEquipmentDetails.Resize += delegate { ResizeEquipmentColumns(); };
+            root.Controls.Add(listEquipmentDetails, 0, 2);
+
+            lblEquipmentNote = new Label();
+            lblEquipmentNote.Dock = DockStyle.Fill;
+            lblEquipmentNote.TextAlign = ContentAlignment.TopLeft;
+            lblEquipmentNote.Margin = new Padding(0, 4, 0, 0);
+            lblEquipmentNote.Text =
+                "选择装备只自动同步已核实的联动值（武器→攻击/魔法力与必要气力，防具→防御力）；"
+                + "未识别编号不进入下拉，存档原值保留。最高属性配装只填草稿，包含后期装备，可能影响剧情分支。";
+            root.Controls.Add(lblEquipmentNote, 0, 3);
         }
 
         private void BuildVariablesPage(TabControl tabs)
@@ -823,6 +1098,23 @@ namespace R3Trainer.UI
             lvBackups.Columns[3].Width = width;
         }
 
+        private void ResizeEquipmentColumns()
+        {
+            if (listEquipmentDetails == null ||
+                listEquipmentDetails.Columns.Count < 4)
+                return;
+            int width = listEquipmentDetails.ClientSize.Width
+                - listEquipmentDetails.Columns[0].Width
+                - listEquipmentDetails.Columns[1].Width
+                - listEquipmentDetails.Columns[2].Width
+                - SystemInformation.VerticalScrollBarWidth
+                - DpiLayout.ScaleLogical(listEquipmentDetails, 8);
+            int minimum = DpiLayout.ScaleLogical(listEquipmentDetails, 200);
+            if (width < minimum)
+                width = minimum;
+            listEquipmentDetails.Columns[3].Width = width;
+        }
+
         private void AddCharacterNumericField(
             TableLayoutPanel parent,
             int row,
@@ -914,6 +1206,87 @@ namespace R3Trainer.UI
                 RefreshCharacterSummary(displayedCharacterId.Value);
             RefreshDiagnostics();
             UpdatePendingState();
+        }
+
+        private void Setting_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (updatingControls || loadedValues == null)
+                return;
+            RefreshDiagnostics();
+            UpdatePendingState();
+        }
+
+        private void EquipmentCharacter_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (updatingControls || loadedValues == null)
+                return;
+            CaptureDisplayedCharacterDraft();
+            int selectedIndex = cboEquipmentCharacter.SelectedIndex;
+            if (selectedIndex < 0 || selectedIndex >= loadedValues.Characters.Count)
+                return;
+
+            R3CharacterId id = loadedValues.Characters[selectedIndex].Definition.Id;
+            updatingControls = true;
+            displayedCharacterId = id;
+            ApplyCharacterDraftToControls(id);
+            updatingControls = false;
+            RefreshDiagnostics();
+            UpdatePendingState();
+        }
+
+        private void Weapon_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (updatingControls || loadedValues == null ||
+                !displayedCharacterId.HasValue)
+                return;
+            ApplySelectedWeaponChoice();
+        }
+
+        private void Armor_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (updatingControls || loadedValues == null ||
+                !displayedCharacterId.HasValue)
+                return;
+            ApplySelectedArmorChoice();
+        }
+
+        private void MaxEquipment_Click(object sender, EventArgs e)
+        {
+            if (loadedValues == null || !displayedCharacterId.HasValue)
+                return;
+            bool allCharacters = ReferenceEquals(sender, btnMaxEquipmentAll);
+            string target = allCharacters ? "全员" : "当前角色";
+            DialogResult answer = MessageBox.Show(
+                this,
+                String.Format(
+                    "{0}最高属性配装将包含后期装备（例如魔剑卡奥斯、圣铠），可能影响剧情分支。\r\n"
+                    + "只会填入待保存草稿，不会直接写盘。是否继续？",
+                    target),
+                "最高属性配装确认",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning,
+                DestructiveDefaultButton);
+            if (answer != DialogResult.Yes)
+                return;
+
+            try
+            {
+                int changed = ApplyMaxEquipmentDrafts(allCharacters);
+                if (changed > 0)
+                {
+                    SetStatus(String.Format(
+                        "已将 {0} 名角色的最高属性装备填入待保存草稿，尚未写盘。",
+                        changed));
+                }
+                else
+                {
+                    SetStatus("当前目标已经是最高的已核实装备，草稿没有变化。");
+                }
+            }
+            catch (Exception ex)
+            {
+                ShowError("无法应用最高属性配装", ex.Message);
+            }
         }
 
         private void VarFilter_Changed(object sender, EventArgs e)
@@ -1547,18 +1920,23 @@ namespace R3Trainer.UI
         {
             updatingControls = true;
             numMoney.Value = values.Money;
-            numHealingHerb.Value = values.HealingHerb;
+            for (int index = 0; index < itemInputs.Length; index++)
+                itemInputs[index].Value = values.Items[index];
+            PopulateSettingInputs(values);
             characterDrafts.Clear();
             cboCharacter.Items.Clear();
+            cboEquipmentCharacter.Items.Clear();
             for (int index = 0; index < values.Characters.Count; index++)
             {
                 R3CharacterValues character = values.Characters[index];
                 characterDrafts.Add(character.Definition.Id, character.ToDraft());
                 cboCharacter.Items.Add(character.Definition);
+                cboEquipmentCharacter.Items.Add(character.Definition);
             }
             if (cboCharacter.Items.Count > 0)
             {
                 cboCharacter.SelectedIndex = 0;
+                cboEquipmentCharacter.SelectedIndex = 0;
                 displayedCharacterId = values.Characters[0].Definition.Id;
                 ApplyCharacterDraftToControls(displayedCharacterId.Value);
             }
@@ -1569,6 +1947,37 @@ namespace R3Trainer.UI
             updatingControls = false;
             RefreshDiagnostics();
             UpdatePendingState();
+        }
+
+        private void PopulateSettingInputs(R3LoadedValues values)
+        {
+            for (int index = 0; index < settingInputs.Length; index++)
+            {
+                ComboBox combo = settingInputs[index];
+                R3SettingDef definition = R3SettingCatalog.Settings[index];
+                int currentValue = values.Settings[index];
+                combo.Items.Clear();
+                int selectedIndex = -1;
+                for (int optionIndex = 0;
+                    optionIndex < definition.Options.Count;
+                    optionIndex++)
+                {
+                    R3SettingOption option = definition.Options[optionIndex];
+                    combo.Items.Add(new SettingChoice(option.Value, option.Label));
+                    if (option.Value == currentValue)
+                        selectedIndex = combo.Items.Count - 1;
+                }
+                if (selectedIndex < 0)
+                {
+                    combo.Items.Insert(
+                        0,
+                        new SettingChoice(
+                            currentValue,
+                            String.Format("原值 {0}（保持）", currentValue)));
+                    selectedIndex = 0;
+                }
+                combo.SelectedIndex = selectedIndex;
+            }
         }
 
         private void PopulateProgress(R3ProgressInfo progress)
@@ -1691,6 +2100,8 @@ namespace R3Trainer.UI
             R3CharacterValues values = GetCharacterValues(id);
             R3CharacterDraft draft = characterDrafts[id];
             R3CharacterDef definition = values.Definition;
+            cboCharacter.SelectedIndex = (int)id;
+            cboEquipmentCharacter.SelectedIndex = (int)id;
             lblCharLevel.Text = String.Format("等级 VAR{0}", definition.LevelVariable);
             lblCharExp.Text = String.Format("经验 VAR{0}", definition.ExpVariable);
             lblCharHp.Text = String.Format("当前 HP VAR{0}", definition.HpVariable);
@@ -1700,10 +2111,203 @@ namespace R3Trainer.UI
             numCharHp.Value = draft.Hp;
             numCharSp.Value = draft.Sp;
             numTargetLevel.Value = draft.Level < 65535 ? draft.Level + 1 : draft.Level;
+            PopulateWeaponChoices(id);
+            PopulateArmorChoices(id);
             RefreshCharacterSummary(id);
+            RefreshEquipmentSummary(id);
             lblGrowthMessage.Text = values.IsPresent
                 ? "可使用成长助手；操作结果会进入待保存草稿。"
                 : "该角色当前未入队，成长助手已禁用；仍可手动编辑字段。";
+        }
+
+        private void PopulateWeaponChoices(R3CharacterId id)
+        {
+            R3CharacterValues original = GetCharacterValues(id);
+            R3CharacterDraft draft = characterDrafts[id];
+            R3CharacterDef definition = original.Definition;
+            R3CharacterEquipmentCatalog catalog = R3EquipmentCatalog.Get(id);
+
+            cboEquipWeapon.Items.Clear();
+            int selectedIndex = -1;
+            R3EquipmentOption originalOption = original.WeaponId == 0
+                ? null
+                : catalog.FindWeapon(original.WeaponId);
+            if (original.WeaponId == 0 || originalOption == null)
+            {
+                string placeholder = original.WeaponId == 0
+                    ? "无 / 未识别（保持存档原值 0）"
+                    : "未识别（保持存档原值）";
+                cboEquipWeapon.Items.Add(new EquipmentChoice(
+                    original.WeaponId,
+                    0,
+                    0,
+                    false,
+                    true,
+                    placeholder));
+                if (catalog.FindWeapon(draft.WeaponId) == null)
+                    selectedIndex = 0;
+            }
+
+            for (int index = 0; index < catalog.Weapons.Count; index++)
+            {
+                R3EquipmentOption option = catalog.Weapons[index];
+                string label = String.Format(
+                    "{0}（{1} {2}",
+                    option.Name,
+                    definition.WeaponPowerName,
+                    option.Power);
+                if (definition.HasWeaponSpCost)
+                {
+                    label += option.HasSpCost
+                        ? String.Format(" / 气力 {0}", option.SpCost)
+                        : " / 气力未核实";
+                }
+                label += "）";
+                cboEquipWeapon.Items.Add(new EquipmentChoice(
+                    option.Id,
+                    option.Power,
+                    option.SpCost,
+                    option.HasSpCost,
+                    false,
+                    label));
+                if (draft.WeaponId == option.Id)
+                    selectedIndex = cboEquipWeapon.Items.Count - 1;
+            }
+
+            if (selectedIndex < 0)
+            {
+                cboEquipWeapon.Items.Insert(
+                    0,
+                    new EquipmentChoice(
+                        draft.WeaponId,
+                        draft.WeaponPower,
+                        draft.WeaponSpCost.HasValue ? draft.WeaponSpCost.Value : 0,
+                        draft.WeaponSpCost.HasValue,
+                        true,
+                        "未识别（保持草稿原值）"));
+                selectedIndex = 0;
+            }
+            cboEquipWeapon.SelectedIndex = selectedIndex;
+        }
+
+        private void PopulateArmorChoices(R3CharacterId id)
+        {
+            R3CharacterValues original = GetCharacterValues(id);
+            R3CharacterDraft draft = characterDrafts[id];
+            R3CharacterEquipmentCatalog catalog = R3EquipmentCatalog.Get(id);
+
+            cboEquipArmor.Items.Clear();
+            int selectedIndex = -1;
+            R3EquipmentOption originalOption = original.ArmorId == 0
+                ? null
+                : catalog.FindArmor(original.ArmorId);
+            if (original.ArmorId == 0 || originalOption == null)
+            {
+                string placeholder = original.ArmorId == 0
+                    ? "无 / 未识别（保持存档原值 0）"
+                    : "未识别（保持存档原值）";
+                cboEquipArmor.Items.Add(new EquipmentChoice(
+                    original.ArmorId,
+                    0,
+                    0,
+                    false,
+                    true,
+                    placeholder));
+                if (catalog.FindArmor(draft.ArmorId) == null)
+                    selectedIndex = 0;
+            }
+
+            for (int index = 0; index < catalog.Armors.Count; index++)
+            {
+                R3EquipmentOption option = catalog.Armors[index];
+                string label = String.Format(
+                    "{0}（防御力 {1}）",
+                    option.Name,
+                    option.Power);
+                cboEquipArmor.Items.Add(new EquipmentChoice(
+                    option.Id,
+                    option.Power,
+                    option.SpCost,
+                    option.HasSpCost,
+                    false,
+                    label));
+                if (draft.ArmorId == option.Id)
+                    selectedIndex = cboEquipArmor.Items.Count - 1;
+            }
+
+            if (selectedIndex < 0)
+            {
+                cboEquipArmor.Items.Insert(
+                    0,
+                    new EquipmentChoice(
+                        draft.ArmorId,
+                        draft.ArmorDefense,
+                        0,
+                        false,
+                        true,
+                        "未识别（保持草稿原值）"));
+                selectedIndex = 0;
+            }
+            cboEquipArmor.SelectedIndex = selectedIndex;
+        }
+
+        private void ApplySelectedWeaponChoice()
+        {
+            if (loadedValues == null || !displayedCharacterId.HasValue)
+                return;
+            EquipmentChoice choice = cboEquipWeapon.SelectedItem as EquipmentChoice;
+            if (choice == null)
+                return;
+
+            R3CharacterId id = displayedCharacterId.Value;
+            R3CharacterValues original = GetCharacterValues(id);
+            R3CharacterDraft draft = characterDrafts[id];
+            R3CharacterDef definition = original.Definition;
+            if (choice.IsOriginalPlaceholder)
+            {
+                draft.WeaponId = original.WeaponId;
+                draft.WeaponPower = original.WeaponPower;
+                if (definition.HasWeaponSpCost)
+                    draft.WeaponSpCost = original.WeaponSpCost;
+            }
+            else
+            {
+                draft.WeaponId = choice.Id;
+                draft.WeaponPower = choice.Power;
+                if (definition.HasWeaponSpCost && choice.HasSpCost)
+                    draft.WeaponSpCost = choice.SpCost;
+            }
+            RefreshCharacterSummary(id);
+            RefreshEquipmentSummary(id);
+            RefreshDiagnostics();
+            UpdatePendingState();
+        }
+
+        private void ApplySelectedArmorChoice()
+        {
+            if (loadedValues == null || !displayedCharacterId.HasValue)
+                return;
+            EquipmentChoice choice = cboEquipArmor.SelectedItem as EquipmentChoice;
+            if (choice == null)
+                return;
+
+            R3CharacterId id = displayedCharacterId.Value;
+            R3CharacterValues original = GetCharacterValues(id);
+            R3CharacterDraft draft = characterDrafts[id];
+            if (choice.IsOriginalPlaceholder)
+            {
+                draft.ArmorId = original.ArmorId;
+                draft.ArmorDefense = original.ArmorDefense;
+            }
+            else
+            {
+                draft.ArmorId = choice.Id;
+                draft.ArmorDefense = choice.Power;
+            }
+            RefreshCharacterSummary(id);
+            RefreshEquipmentSummary(id);
+            RefreshDiagnostics();
+            UpdatePendingState();
         }
 
         private void RefreshCharacterSummary(R3CharacterId id)
@@ -1770,6 +2374,253 @@ namespace R3Trainer.UI
                 limitText);
         }
 
+        private void RefreshEquipmentSummary(R3CharacterId id)
+        {
+            if (listEquipmentDetails == null || loadedValues == null)
+                return;
+
+            R3CharacterValues original = GetCharacterValues(id);
+            R3CharacterDraft draft = characterDrafts[id];
+            R3CharacterDef definition = original.Definition;
+            R3CharacterEquipmentCatalog catalog = R3EquipmentCatalog.Get(id);
+            R3EquipmentOption weapon = draft.WeaponId == 0
+                ? null
+                : catalog.FindWeapon(draft.WeaponId);
+            R3EquipmentOption armor = draft.ArmorId == 0
+                ? null
+                : catalog.FindArmor(draft.ArmorId);
+
+            listEquipmentDetails.BeginUpdate();
+            try
+            {
+                listEquipmentDetails.Items.Clear();
+
+                string weaponNote = weapon != null
+                    ? "已核实选项；选择时只同步已确认联动字段。"
+                    : (draft.WeaponId == 0
+                        ? "无 / 未设置；保持原值，不自动联动。"
+                        : "未识别编号；保留原值，不自动联动。");
+                AddEquipmentDetailRow(
+                    "武器",
+                    "VAR" + definition.WeaponVariable,
+                    FormatEquipmentId(draft.WeaponId, weapon == null ? null : weapon.Name),
+                    weaponNote);
+
+                string powerNote;
+                if (weapon == null)
+                {
+                    powerNote = "没有已核实武器时无联动依据。";
+                }
+                else
+                {
+                    powerNote = String.Format(
+                        "规则值 {0}{1}",
+                        weapon.Power,
+                        draft.WeaponPower == weapon.Power
+                            ? "（已一致）"
+                            : "（不一致，体检可同步）");
+                }
+                AddEquipmentDetailRow(
+                    definition.WeaponPowerName,
+                    "VAR" + definition.WeaponPowerVariable,
+                    draft.WeaponPower.ToString(),
+                    powerNote);
+
+                if (definition.HasWeaponSpCost)
+                {
+                    int spCost = draft.WeaponSpCost.HasValue
+                        ? draft.WeaponSpCost.Value
+                        : (original.WeaponSpCost.HasValue
+                            ? original.WeaponSpCost.Value
+                            : 0);
+                    string spNote;
+                    if (weapon == null)
+                    {
+                        spNote = "没有已核实武器时无联动依据。";
+                    }
+                    else if (!weapon.HasSpCost)
+                    {
+                        spNote = "该武器必要气力联动未核实；不会自动改写。";
+                    }
+                    else
+                    {
+                        spNote = String.Format(
+                            "规则值 {0}{1}",
+                            weapon.SpCost,
+                            spCost == weapon.SpCost
+                                ? "（已一致）"
+                                : "（不一致，体检可同步）");
+                    }
+                    AddEquipmentDetailRow(
+                        "必要气力",
+                        "VAR" + definition.WeaponSpCostVariable,
+                        spCost.ToString(),
+                        spNote);
+                }
+
+                string armorNote = armor != null
+                    ? "已核实选项；选择时同步防御力。"
+                    : (draft.ArmorId == 0
+                        ? "无 / 未设置；保持原值，不自动联动。"
+                        : "未识别编号；保留原值，不自动联动。");
+                AddEquipmentDetailRow(
+                    "防具",
+                    "VAR" + definition.ArmorVariable,
+                    FormatEquipmentId(draft.ArmorId, armor == null ? null : armor.Name),
+                    armorNote);
+
+                string defenseNote = armor == null
+                    ? "没有已核实防具时无联动依据。"
+                    : String.Format(
+                        "规则值 {0}{1}",
+                        armor.Power,
+                        draft.ArmorDefense == armor.Power
+                            ? "（已一致）"
+                            : "（不一致，体检可同步）");
+                AddEquipmentDetailRow(
+                    "防御力",
+                    "VAR" + definition.ArmorDefenseVariable,
+                    draft.ArmorDefense.ToString(),
+                    defenseNote);
+
+                if (definition.HasShield)
+                {
+                    int shieldId = original.ShieldId.HasValue
+                        ? original.ShieldId.Value
+                        : 0;
+                    string shieldName = R3EquipmentCatalog.GetShieldName(shieldId);
+                    string shieldValue = shieldId == 0
+                        ? "0（无 / 未识别）"
+                        : String.Format(
+                            "{0}（编号 {1}）",
+                            shieldName == null ? "未识别" : shieldName,
+                            shieldId);
+                    AddEquipmentDetailRow(
+                        "盾牌",
+                        "VAR" + definition.ShieldVariable,
+                        shieldValue,
+                        "只读；剧情脚本会读取并分支判断。");
+                    lblShieldInfo.Text = String.Format(
+                        "{0} · VAR{1}（只读）",
+                        shieldValue,
+                        definition.ShieldVariable);
+                }
+                else
+                {
+                    lblShieldInfo.Text = "该角色没有已确认的盾牌字段（只读）。";
+                }
+            }
+            finally
+            {
+                listEquipmentDetails.EndUpdate();
+                ResizeEquipmentColumns();
+            }
+        }
+
+        private void AddEquipmentDetailRow(
+            string field,
+            string variable,
+            string value,
+            string note)
+        {
+            ListViewItem item = new ListViewItem(field);
+            item.SubItems.Add(variable);
+            item.SubItems.Add(value);
+            item.SubItems.Add(note);
+            listEquipmentDetails.Items.Add(item);
+        }
+
+        private static string FormatEquipmentId(int id, string name)
+        {
+            if (id == 0)
+                return "0（无 / 未设置）";
+            if (String.IsNullOrEmpty(name))
+                return String.Format("未识别（{0}）", id);
+            return String.Format("{0}（编号 {1}）", name, id);
+        }
+
+        private int ApplyMaxEquipmentDrafts(bool allCharacters)
+        {
+            if (loadedValues == null)
+                return 0;
+            CaptureDisplayedCharacterDraft();
+
+            int changedCharacters = 0;
+            for (int index = 0; index < loadedValues.Characters.Count; index++)
+            {
+                R3CharacterValues original = loadedValues.Characters[index];
+                R3CharacterId id = original.Definition.Id;
+                if (!allCharacters &&
+                    (!displayedCharacterId.HasValue ||
+                        displayedCharacterId.Value != id))
+                {
+                    continue;
+                }
+
+                R3CharacterDraft draft = characterDrafts[id];
+                R3CharacterDef definition = original.Definition;
+                R3CharacterEquipmentCatalog catalog = R3EquipmentCatalog.Get(id);
+                bool changed = false;
+
+                R3EquipmentOption weapon = catalog.GetHighestPowerWeapon();
+                if (weapon != null)
+                {
+                    if (draft.WeaponId != weapon.Id)
+                    {
+                        draft.WeaponId = weapon.Id;
+                        changed = true;
+                    }
+                    if (draft.WeaponPower != weapon.Power)
+                    {
+                        draft.WeaponPower = weapon.Power;
+                        changed = true;
+                    }
+                    if (definition.HasWeaponSpCost && weapon.HasSpCost)
+                    {
+                        int currentSpCost = draft.WeaponSpCost.HasValue
+                            ? draft.WeaponSpCost.Value
+                            : (original.WeaponSpCost.HasValue
+                                ? original.WeaponSpCost.Value
+                                : 0);
+                        if (currentSpCost != weapon.SpCost)
+                        {
+                            draft.WeaponSpCost = weapon.SpCost;
+                            changed = true;
+                        }
+                    }
+                }
+
+                R3EquipmentOption armor = catalog.GetHighestDefenseArmor();
+                if (armor != null)
+                {
+                    if (draft.ArmorId != armor.Id)
+                    {
+                        draft.ArmorId = armor.Id;
+                        changed = true;
+                    }
+                    if (draft.ArmorDefense != armor.Power)
+                    {
+                        draft.ArmorDefense = armor.Power;
+                        changed = true;
+                    }
+                }
+
+                if (changed)
+                    changedCharacters++;
+            }
+
+            if (changedCharacters > 0)
+            {
+                updatingControls = true;
+                if (displayedCharacterId.HasValue)
+                    ApplyCharacterDraftToControls(displayedCharacterId.Value);
+                updatingControls = false;
+                RefreshDiagnostics();
+                UpdatePendingState();
+            }
+            return changedCharacters;
+        }
+
         private R3CharacterValues GetCharacterValues(R3CharacterId id)
         {
             return loadedValues.Characters[(int)id];
@@ -1824,10 +2675,24 @@ namespace R3Trainer.UI
                 R3CharacterId id = loadedValues.Characters[index].Definition.Id;
                 drafts.Add(characterDrafts[id]);
             }
+            List<int> itemDrafts = new List<int>();
+            for (int index = 0; index < itemInputs.Length; index++)
+                itemDrafts.Add((int)itemInputs[index].Value);
+            List<int> settingDrafts = new List<int>();
+            for (int index = 0; index < settingInputs.Length; index++)
+            {
+                SettingChoice choice =
+                    settingInputs[index].SelectedItem as SettingChoice;
+                settingDrafts.Add(
+                    choice != null
+                        ? choice.Value
+                        : loadedValues.Settings[index]);
+            }
             return R3Profile.BuildAllChanges(
                 loadedValues,
                 (int)numMoney.Value,
-                (int)numHealingHerb.Value,
+                itemDrafts,
+                settingDrafts,
                 drafts);
         }
 
@@ -1874,6 +2739,15 @@ namespace R3Trainer.UI
             btnLevelTo.Enabled = canUseGrowth;
             btnFillExp.Enabled = canUseGrowth;
             numTargetLevel.Enabled = canUseGrowth;
+            bool equipmentEnabled = loadedValues != null && !running;
+            btnMaxEquipment.Enabled =
+                equipmentEnabled && displayedCharacterId.HasValue;
+            btnMaxEquipmentAll.Enabled = equipmentEnabled;
+            cboEquipmentCharacter.Enabled = equipmentEnabled;
+            cboEquipWeapon.Enabled =
+                equipmentEnabled && displayedCharacterId.HasValue;
+            cboEquipArmor.Enabled =
+                equipmentEnabled && displayedCharacterId.HasValue;
             UpdateDiagnosticButtons();
             UpdateHistoryButtons(running);
         }
@@ -1914,8 +2788,17 @@ namespace R3Trainer.UI
             characterDrafts.Clear();
             updatingControls = true;
             numMoney.Value = 0;
-            numHealingHerb.Value = 0;
+            for (int index = 0; index < itemInputs.Length; index++)
+                itemInputs[index].Value = 0;
+            for (int index = 0; index < settingInputs.Length; index++)
+                settingInputs[index].Items.Clear();
             cboCharacter.Items.Clear();
+            cboEquipmentCharacter.Items.Clear();
+            cboEquipWeapon.Items.Clear();
+            cboEquipArmor.Items.Clear();
+            lblShieldInfo.Text = "加载存档后显示盾牌信息（只读）。";
+            if (listEquipmentDetails != null)
+                listEquipmentDetails.Items.Clear();
             numCharLevel.Value = 0;
             numCharExp.Value = 0;
             numCharHp.Value = 0;
@@ -2001,6 +2884,110 @@ namespace R3Trainer.UI
             updatingControls = false;
             RefreshDiagnostics();
             UpdatePendingState();
+        }
+
+        internal void SetItemValueForTest(int itemIndex, int value)
+        {
+            if (loadedValues == null ||
+                itemIndex < 0 || itemIndex >= itemInputs.Length)
+                return;
+            CaptureDisplayedCharacterDraft();
+            updatingControls = true;
+            itemInputs[itemIndex].Value = value;
+            updatingControls = false;
+            RefreshDiagnostics();
+            UpdatePendingState();
+        }
+
+        internal void SetSettingValueForTest(int settingIndex, int value)
+        {
+            if (loadedValues == null ||
+                settingIndex < 0 || settingIndex >= settingInputs.Length)
+                return;
+            ComboBox combo = settingInputs[settingIndex];
+            int selectedIndex = -1;
+            for (int index = 0; index < combo.Items.Count; index++)
+            {
+                SettingChoice choice = combo.Items[index] as SettingChoice;
+                if (choice != null && choice.Value == value)
+                {
+                    selectedIndex = index;
+                    break;
+                }
+            }
+            if (selectedIndex < 0)
+            {
+                combo.Items.Insert(
+                    0,
+                    new SettingChoice(
+                        value,
+                        String.Format("原值 {0}（保持）", value)));
+                selectedIndex = 0;
+            }
+            updatingControls = true;
+            combo.SelectedIndex = selectedIndex;
+            updatingControls = false;
+            RefreshDiagnostics();
+            UpdatePendingState();
+        }
+
+        internal void SelectWeaponForTest(R3CharacterId id, int weaponId)
+        {
+            if (loadedValues == null)
+                return;
+            CaptureDisplayedCharacterDraft();
+            updatingControls = true;
+            displayedCharacterId = id;
+            ApplyCharacterDraftToControls(id);
+            int selectedIndex = -1;
+            for (int index = 0; index < cboEquipWeapon.Items.Count; index++)
+            {
+                EquipmentChoice choice =
+                    cboEquipWeapon.Items[index] as EquipmentChoice;
+                if (choice != null &&
+                    !choice.IsOriginalPlaceholder &&
+                    choice.Id == weaponId)
+                {
+                    selectedIndex = index;
+                    break;
+                }
+            }
+            if (selectedIndex >= 0)
+                cboEquipWeapon.SelectedIndex = selectedIndex;
+            updatingControls = false;
+            ApplySelectedWeaponChoice();
+        }
+
+        internal void SelectArmorForTest(R3CharacterId id, int armorId)
+        {
+            if (loadedValues == null)
+                return;
+            CaptureDisplayedCharacterDraft();
+            updatingControls = true;
+            displayedCharacterId = id;
+            ApplyCharacterDraftToControls(id);
+            int selectedIndex = -1;
+            for (int index = 0; index < cboEquipArmor.Items.Count; index++)
+            {
+                EquipmentChoice choice =
+                    cboEquipArmor.Items[index] as EquipmentChoice;
+                if (choice != null &&
+                    !choice.IsOriginalPlaceholder &&
+                    choice.Id == armorId)
+                {
+                    selectedIndex = index;
+                    break;
+                }
+            }
+            if (selectedIndex >= 0)
+                cboEquipArmor.SelectedIndex = selectedIndex;
+            updatingControls = false;
+            ApplySelectedArmorChoice();
+        }
+
+        internal int ApplyMaxEquipmentForTest(bool allCharacters)
+        {
+            return ApplyMaxEquipmentDrafts(allCharacters);
         }
 
         internal void SetCharacterEditorValuesForTest(

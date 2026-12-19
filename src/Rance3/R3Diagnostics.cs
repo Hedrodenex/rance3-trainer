@@ -13,7 +13,15 @@ namespace R3Trainer.Rance3
         LevelBelowInitial,
         LevelAboveTalentLimit,
         LevelBeyondRepresentable,
-        DerivedMaximumBeyondStorage
+        DerivedMaximumBeyondStorage,
+        UnknownWeapon,
+        UnknownArmor,
+        UnknownShield,
+        WeaponPowerMismatch,
+        WeaponSpCostMismatch,
+        WeaponSpCostUnverified,
+        ArmorDefenseMismatch,
+        StorySensitiveEquipment
     }
 
     public sealed class R3DiagnosticIssue
@@ -142,6 +150,12 @@ namespace R3Trainer.Rance3
                     draft.StoredHpMax = checked((int)issue.ExpectedValue);
                 else if (issue.Code == R3DiagnosticCode.StoredSpMaxMismatch)
                     draft.StoredSpMax = checked((int)issue.ExpectedValue);
+                else if (issue.Code == R3DiagnosticCode.WeaponPowerMismatch)
+                    draft.WeaponPower = checked((int)issue.ExpectedValue);
+                else if (issue.Code == R3DiagnosticCode.WeaponSpCostMismatch)
+                    draft.WeaponSpCost = checked((int)issue.ExpectedValue);
+                else if (issue.Code == R3DiagnosticCode.ArmorDefenseMismatch)
+                    draft.ArmorDefense = checked((int)issue.ExpectedValue);
                 else
                     continue;
                 repairedCount++;
@@ -195,6 +209,18 @@ namespace R3Trainer.Rance3
                 ValidateRawValue(draft.StoredHpMax.Value, values.Definition.Name + " HP 显示上限");
             if (draft.StoredSpMax.HasValue)
                 ValidateRawValue(draft.StoredSpMax.Value, values.Definition.Name + " SP 显示上限");
+            ValidateRawValue(draft.WeaponId, values.Definition.Name + "武器编号");
+            ValidateRawValue(
+                draft.WeaponPower,
+                values.Definition.Name + values.Definition.WeaponPowerName);
+            if (draft.WeaponSpCost.HasValue)
+            {
+                ValidateRawValue(
+                    draft.WeaponSpCost.Value,
+                    values.Definition.Name + "必要气力");
+            }
+            ValidateRawValue(draft.ArmorId, values.Definition.Name + "防具编号");
+            ValidateRawValue(draft.ArmorDefense, values.Definition.Name + "防御力");
 
             R3CharacterDef definition = values.Definition;
             long hpMax = definition.CalculateHpMax(draft.Level);
@@ -356,6 +382,201 @@ namespace R3Trainer.Rance3
                         hpMax,
                         spMax)));
             }
+
+            AnalyzeEquipment(values, draft, issues);
+        }
+
+        private static void AnalyzeEquipment(
+            R3CharacterValues values,
+            R3CharacterDraft draft,
+            IList<R3DiagnosticIssue> issues)
+        {
+            R3CharacterDef definition = values.Definition;
+            R3CharacterEquipmentCatalog catalog =
+                R3EquipmentCatalog.Get(definition.Id);
+
+            R3EquipmentOption weapon = draft.WeaponId == 0
+                ? null
+                : catalog.FindWeapon(draft.WeaponId);
+            if (draft.WeaponId != 0 && weapon == null)
+            {
+                issues.Add(new R3DiagnosticIssue(
+                    R3DiagnosticCode.UnknownWeapon,
+                    definition.Id,
+                    definition.Name,
+                    "武器编号",
+                    draft.WeaponId,
+                    0,
+                    false,
+                    String.Format(
+                        "武器编号 {0} 未在已核实的 {1} 武器目录中；将保留原值，程序不会自动改写。",
+                        draft.WeaponId,
+                        definition.Name)));
+            }
+            else if (weapon != null)
+            {
+                if (draft.WeaponPower != weapon.Power)
+                {
+                    issues.Add(new R3DiagnosticIssue(
+                        R3DiagnosticCode.WeaponPowerMismatch,
+                        definition.Id,
+                        definition.Name,
+                        definition.WeaponPowerName,
+                        draft.WeaponPower,
+                        weapon.Power,
+                        true,
+                        String.Format(
+                            "武器“{0}”（编号 {1}）的已核实{2}为 {3}，当前草稿为 {4}；可自动同步到规则值。",
+                            weapon.Name,
+                            weapon.Id,
+                            definition.WeaponPowerName,
+                            weapon.Power,
+                            draft.WeaponPower)));
+                }
+
+                if (definition.HasWeaponSpCost)
+                {
+                    int spCost = draft.WeaponSpCost.HasValue
+                        ? draft.WeaponSpCost.Value
+                        : (values.WeaponSpCost.HasValue
+                            ? values.WeaponSpCost.Value
+                            : 0);
+                    if (weapon.HasSpCost)
+                    {
+                        if (spCost != weapon.SpCost)
+                        {
+                            issues.Add(new R3DiagnosticIssue(
+                                R3DiagnosticCode.WeaponSpCostMismatch,
+                                definition.Id,
+                                definition.Name,
+                                "必要气力",
+                                spCost,
+                                weapon.SpCost,
+                                true,
+                                String.Format(
+                                    "武器“{0}”（编号 {1}）的已核实必要气力为 {2}，当前草稿为 {3}；可自动同步到规则值。",
+                                    weapon.Name,
+                                    weapon.Id,
+                                    weapon.SpCost,
+                                    spCost)));
+                        }
+                    }
+                    else
+                    {
+                        issues.Add(new R3DiagnosticIssue(
+                            R3DiagnosticCode.WeaponSpCostUnverified,
+                            definition.Id,
+                            definition.Name,
+                            "必要气力",
+                            spCost,
+                            0,
+                            false,
+                            String.Format(
+                                "武器“{0}”没有已确认的必要气力联动规则；当前值 {1} 将保留，请人工确认。",
+                                weapon.Name,
+                                spCost)));
+                    }
+                }
+
+                if (definition.Id == R3CharacterId.Rance &&
+                    (weapon.Id == 7 || weapon.Id == 8))
+                {
+                    AddStorySensitiveIssue(
+                        definition,
+                        "武器",
+                        weapon.Id,
+                        String.Format(
+                            "武器“{0}”位于后期装备范围，可能影响剧情分支；请人工确认。",
+                            weapon.Name),
+                        issues);
+                }
+            }
+
+            R3EquipmentOption armor = draft.ArmorId == 0
+                ? null
+                : catalog.FindArmor(draft.ArmorId);
+            if (draft.ArmorId != 0 && armor == null)
+            {
+                issues.Add(new R3DiagnosticIssue(
+                    R3DiagnosticCode.UnknownArmor,
+                    definition.Id,
+                    definition.Name,
+                    "防具编号",
+                    draft.ArmorId,
+                    0,
+                    false,
+                    String.Format(
+                        "防具编号 {0} 未在已核实的 {1} 防具目录中；将保留原值，程序不会自动改写。",
+                        draft.ArmorId,
+                        definition.Name)));
+            }
+            else if (armor != null)
+            {
+                if (draft.ArmorDefense != armor.Power)
+                {
+                    issues.Add(new R3DiagnosticIssue(
+                        R3DiagnosticCode.ArmorDefenseMismatch,
+                        definition.Id,
+                        definition.Name,
+                        "防御力",
+                        draft.ArmorDefense,
+                        armor.Power,
+                        true,
+                        String.Format(
+                            "防具“{0}”（编号 {1}）的已核实防御力为 {2}，当前草稿为 {3}；可自动同步到规则值。",
+                            armor.Name,
+                            armor.Id,
+                            armor.Power,
+                            draft.ArmorDefense)));
+                }
+
+                if (definition.Id == R3CharacterId.Rance && armor.Id == 6)
+                {
+                    AddStorySensitiveIssue(
+                        definition,
+                        "防具",
+                        armor.Id,
+                        String.Format(
+                            "防具“{0}”位于后期装备范围，可能影响剧情分支；请人工确认。",
+                            armor.Name),
+                        issues);
+                }
+            }
+
+            if (values.ShieldId.HasValue &&
+                values.ShieldId.Value != 0 &&
+                R3EquipmentCatalog.GetShieldName(values.ShieldId.Value) == null)
+            {
+                issues.Add(new R3DiagnosticIssue(
+                    R3DiagnosticCode.UnknownShield,
+                    definition.Id,
+                    definition.Name,
+                    "盾牌（只读）",
+                    values.ShieldId.Value,
+                    0,
+                    false,
+                    String.Format(
+                        "盾牌编号 {0} 未识别；该字段只读，程序不会改写。",
+                        values.ShieldId.Value)));
+            }
+        }
+
+        private static void AddStorySensitiveIssue(
+            R3CharacterDef definition,
+            string fieldName,
+            long currentValue,
+            string message,
+            IList<R3DiagnosticIssue> issues)
+        {
+            issues.Add(new R3DiagnosticIssue(
+                R3DiagnosticCode.StorySensitiveEquipment,
+                definition.Id,
+                definition.Name,
+                fieldName,
+                currentValue,
+                0,
+                false,
+                message));
         }
 
         private static void ValidateArguments(

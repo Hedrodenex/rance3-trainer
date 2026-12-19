@@ -72,7 +72,7 @@ namespace R3Trainer.Tests
                     Require(form.AutoScaleMode == AutoScaleMode.None &&
                         form.AutoScaleDimensions == new SizeF(96F, 96F),
                         "主窗体没有使用 96 DPI 设计基准的手工缩放。");
-                    Require(form.Text == "兰斯3 存档修改器 1.0.0",
+                    Require(form.Text == "兰斯3 存档修改器 1.1.0",
                         "主窗体标题没有与 R2 的版本格式对齐：" + form.Text);
                     RequireNear(form.ClientSize.Width, (int)Math.Round(860 * scale), 5, "主窗体宽度");
                     RequireNear(form.ClientSize.Height, (int)Math.Round(650 * scale), 5, "主窗体高度");
@@ -90,11 +90,12 @@ namespace R3Trainer.Tests
                     Require(
                         tabs.TabPages[0].Text == "常用" &&
                         tabs.TabPages[1].Text == "角色" &&
-                        tabs.TabPages[2].Text == "只读变量" &&
-                        tabs.TabPages.Count == 5 &&
-                        tabs.TabPages[3].Text == "体检与进度" &&
-                        tabs.TabPages[4].Text == "备份与恢复",
-                        "标签页名称没有与 R2 对齐。");
+                        tabs.TabPages[2].Text == "装备与属性" &&
+                        tabs.TabPages.Count == 6 &&
+                        tabs.TabPages[3].Text == "只读变量" &&
+                        tabs.TabPages[4].Text == "体检与进度" &&
+                        tabs.TabPages[5].Text == "备份与恢复",
+                        "标签页名称或顺序不正确。");
                     Require(top.Bottom <= tabs.Top + 1, "顶部区域与标签页发生重叠。");
                     Require(tabs.Bottom <= bottom.Top + 1, "标签页与底部按钮区发生重叠。");
                     RequireNear(top.Height, (int)Math.Round(106 * scale), 4, "顶部区域高度");
@@ -113,7 +114,7 @@ namespace R3Trainer.Tests
                     NumericUpDown herb = GetPrivateField<NumericUpDown>(form, "numHealingHerb");
                     Require(
                         money.Width >= (int)Math.Round(180 * scale) &&
-                        herb.Width >= (int)Math.Round(180 * scale),
+                        herb.Width >= (int)Math.Round(55 * scale),
                         "基础资源输入框宽度不足。");
 
                     tabs.SelectedIndex = 1;
@@ -138,6 +139,25 @@ namespace R3Trainer.Tests
                             charExp.Width,
                             charHp.Width,
                             charSp.Width));
+                    tabs.SelectedIndex = 0;
+                    Application.DoEvents();
+
+                    tabs.SelectedIndex = 2;
+                    Application.DoEvents();
+                    ComboBox equipWeapon = GetPrivateField<ComboBox>(form, "cboEquipWeapon");
+                    ComboBox equipArmor = GetPrivateField<ComboBox>(form, "cboEquipArmor");
+                    ListView equipDetails = GetPrivateField<ListView>(form, "listEquipmentDetails");
+                    Require(
+                        equipWeapon.Width >= (int)Math.Round(400 * scale) &&
+                        equipArmor.Width >= (int)Math.Round(400 * scale),
+                        String.Format(
+                            "装备下拉框宽度不足：{0}/{1}",
+                            equipWeapon.Width,
+                            equipArmor.Width));
+                    Require(
+                        equipDetails.Columns.Count == 4 &&
+                        equipDetails.Columns[3].Width >= (int)Math.Round(200 * scale),
+                        "装备详情列表列宽不足。");
                     tabs.SelectedIndex = 0;
                     Application.DoEvents();
 
@@ -288,7 +308,8 @@ namespace R3Trainer.Tests
             int[] logicalValues =
             {
                 860, 650, 106, 54, 180, 108, 105, 110, 250, 84,
-                116, 116, 136, 160, 230, 122, 142, 168, 150, 100, 96, 172
+                116, 116, 136, 160, 230, 122, 142, 168, 150, 100, 96, 172,
+                70, 58, 190, 224, 82, 90, 200
             };
             for (int index = 0; index < logicalValues.Length; index++)
             {

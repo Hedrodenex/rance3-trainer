@@ -29,6 +29,9 @@ $coreSources = @(
     (Join-Path $projectRoot 'src\Core\ProcessGuard.cs'),
     (Join-Path $projectRoot 'src\Core\SaveWriter.cs'),
     (Join-Path $projectRoot 'src\Core\BackupHistory.cs'),
+    (Join-Path $projectRoot 'src\Rance3\R3Items.cs'),
+    (Join-Path $projectRoot 'src\Rance3\R3Switches.cs'),
+    (Join-Path $projectRoot 'src\Rance3\R3Equipment.cs'),
     (Join-Path $projectRoot 'src\Rance3\R3Profile.cs'),
     (Join-Path $projectRoot 'src\Rance3\R3Progress.cs'),
     (Join-Path $projectRoot 'src\Rance3\R3Diagnostics.cs')
@@ -57,6 +60,9 @@ $uiSources = @(
     (Join-Path $projectRoot 'src\Core\ProcessGuard.cs'),
     (Join-Path $projectRoot 'src\Core\SaveWriter.cs'),
     (Join-Path $projectRoot 'src\Core\BackupHistory.cs'),
+    (Join-Path $projectRoot 'src\Rance3\R3Items.cs'),
+    (Join-Path $projectRoot 'src\Rance3\R3Switches.cs'),
+    (Join-Path $projectRoot 'src\Rance3\R3Equipment.cs'),
     (Join-Path $projectRoot 'src\Rance3\R3Profile.cs'),
     (Join-Path $projectRoot 'src\Rance3\R3Progress.cs'),
     (Join-Path $projectRoot 'src\Rance3\R3Diagnostics.cs')
@@ -100,6 +106,9 @@ $dpiSources = @(
     (Join-Path $projectRoot 'src\Core\ProcessGuard.cs'),
     (Join-Path $projectRoot 'src\Core\SaveWriter.cs'),
     (Join-Path $projectRoot 'src\Core\BackupHistory.cs'),
+    (Join-Path $projectRoot 'src\Rance3\R3Items.cs'),
+    (Join-Path $projectRoot 'src\Rance3\R3Switches.cs'),
+    (Join-Path $projectRoot 'src\Rance3\R3Equipment.cs'),
     (Join-Path $projectRoot 'src\Rance3\R3Profile.cs'),
     (Join-Path $projectRoot 'src\Rance3\R3Progress.cs'),
     (Join-Path $projectRoot 'src\Rance3\R3Diagnostics.cs')
@@ -152,5 +161,5 @@ if ($RealSavePath) {
     Write-Output '真实存档副本测试通过，源文件未改动。'
 }
 
-Write-Output 'v1.0.0 tests passed.'
+Write-Output 'v1.1.0 tests passed.'
 

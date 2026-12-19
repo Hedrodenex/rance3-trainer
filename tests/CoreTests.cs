@@ -32,6 +32,11 @@ namespace R3Trainer.Tests
                 Console.WriteLine("diagnostics=OK");
                 TestProgress();
                 Console.WriteLine("progress=OK");
+                TestItemsAndSettings();
+                Console.WriteLine("itemsAndSettings=OK");
+                TestEquipmentRules();
+                Console.WriteLine("equipmentRules=OK");
+                TestBatchAtomicity();
                 Console.WriteLine("batchAtomicity=OK");
                 Console.WriteLine("writerAndRestore=OK");
                 Console.WriteLine("externalChangeGuard=OK");
@@ -610,6 +615,18 @@ namespace R3Trainer.Tests
             return null;
         }
 
+        private static R3FieldChange FindChangeByVariable(
+            IList<R3FieldChange> changes,
+            int variableIndex)
+        {
+            for (int index = 0; index < changes.Count; index++)
+            {
+                if (changes[index].VariableIndex == variableIndex)
+                    return changes[index];
+            }
+            return null;
+        }
+
         private static void TestProgress()
         {
             byte[] bytes = TestFixtures.BuildSystem38Save();
@@ -633,6 +650,238 @@ namespace R3Trainer.Tests
             Assert(progress.StageValue == 99 &&
                 progress.StageLabel.IndexOf("未确认") >= 0,
                 "未知阶段值被错误地当作已知章节。");
+        }
+
+        private static void TestItemsAndSettings()
+        {
+            byte[] bytes = TestFixtures.BuildSystem38Save();
+            R3LoadedValues loaded = R3Profile.Read(SaveContainer.FromBytes(bytes));
+            Assert(loaded.Items.Count == 12, "物品目录数量不正确。");
+            Assert(loaded.Settings.Count == 5, "设置目录数量不正确。");
+            Assert(loaded.HealingHerb == 5, "世色癌初始值错误。");
+
+            List<R3CharacterDraft> drafts = R3Profile.CreateOriginalDrafts(loaded);
+            List<int> items = new List<int>(loaded.Items);
+            items[1] = 31;
+            items[5] = 2;
+            items[11] = 1;
+            List<int> settings = new List<int>(loaded.Settings);
+            settings[0] = 4;
+            settings[2] = 99;
+            settings[3] = 1;
+
+            List<R3FieldChange> changes = R3Profile.BuildAllChanges(
+                loaded,
+                loaded.Money,
+                items,
+                settings,
+                drafts);
+            Assert(changes.Count == 6, "物品与设置变更计数错误。");
+
+            R3FieldChange itemChange = FindChangeByVariable(changes, 261);
+            Assert(itemChange != null &&
+                itemChange.Field == R3FieldId.Consumable &&
+                itemChange.Warning.Length > 0,
+                "世色癌２超过商店阈值没有生成警告。");
+            R3FieldChange booleanItem = FindChangeByVariable(changes, 263);
+            Assert(booleanItem != null && booleanItem.Warning.Length > 0,
+                "超钢铁饮料非 0/1 值没有生成警告。");
+            R3FieldChange levelDew = FindChangeByVariable(changes, 258);
+            Assert(levelDew != null && levelDew.Warning.Length > 0,
+                "等级露水没有生成独立机制警告。");
+            R3FieldChange speed = FindChangeByVariable(changes, 31);
+            Assert(speed != null &&
+                speed.Field == R3FieldId.Setting &&
+                speed.Name.IndexOf("原版营地设置") >= 0 &&
+                speed.Warning.Length == 0,
+                "原版移动速度设置缺少来源标注或误报。");
+            R3FieldChange cheat = FindChangeByVariable(changes, 544);
+            Assert(cheat != null &&
+                cheat.Name.IndexOf("目标汉化版内置菜单") >= 0,
+                "汉化版作弊菜单没有标明来源版本。");
+            R3FieldChange rawSetting = FindChangeByVariable(changes, 543);
+            Assert(rawSetting != null &&
+                rawSetting.NewValue == 99 &&
+                rawSetting.Warning.Length > 0,
+                "非标准设置原值没有被保留并警告。");
+
+            SaveContainer proposed = R3Profile.ApplyChanges(bytes, changes);
+            R3LoadedValues written = R3Profile.Read(proposed);
+            Assert(written.Items[1] == 31 &&
+                written.Items[5] == 2 &&
+                written.Items[11] == 1,
+                "物品写入结果错误。");
+            Assert(written.Settings[0] == 4 &&
+                written.Settings[2] == 99 &&
+                written.Settings[3] == 1,
+                "设置写入结果错误。");
+
+            ExpectInvalid(
+                delegate
+                {
+                    List<int> invalidItems = new List<int>(loaded.Items);
+                    invalidItems[0] = 65536;
+                    R3Profile.BuildAllChanges(
+                        loaded, loaded.Money, invalidItems, settings, drafts);
+                },
+                "物品数值越界");
+            ExpectInvalid(
+                delegate
+                {
+                    List<int> invalidSettings = new List<int>(loaded.Settings);
+                    invalidSettings[0] = -1;
+                    R3Profile.BuildAllChanges(
+                        loaded, loaded.Money, items, invalidSettings, drafts);
+                },
+                "设置数值越界");
+        }
+
+        private static void TestEquipmentRules()
+        {
+            int weaponCount = 0;
+            int armorCount = 0;
+            for (int index = 0; index < R3EquipmentCatalog.Catalogs.Count; index++)
+            {
+                R3CharacterEquipmentCatalog catalog = R3EquipmentCatalog.Catalogs[index];
+                weaponCount += catalog.Weapons.Count;
+                armorCount += catalog.Armors.Count;
+            }
+            Assert(weaponCount == 30 && armorCount == 16,
+                "已核实装备目录数量不正确。");
+
+            byte[] bytes = TestFixtures.BuildSystem38Save();
+            R3LoadedValues loaded = R3Profile.Read(SaveContainer.FromBytes(bytes));
+            R3CharacterValues rance = loaded.Characters[(int)R3CharacterId.Rance];
+            R3CharacterDraft weaponDraft = rance.ToDraft();
+            weaponDraft.WeaponId = 4;
+            weaponDraft.WeaponPower = 22;
+            weaponDraft.WeaponSpCost = 8;
+            List<R3FieldChange> weaponChanges =
+                R3Profile.BuildCharacterChanges(rance, weaponDraft);
+            Assert(weaponChanges.Count == 3, "兰斯武器联动字段数量错误。");
+            Assert(weaponChanges[0].Field == R3FieldId.CharacterWeapon &&
+                weaponChanges[1].Field == R3FieldId.CharacterWeaponPower &&
+                weaponChanges[2].Field == R3FieldId.CharacterWeaponSpCost,
+                "兰斯武器联动字段或顺序错误。");
+            SaveContainer afterWeapon = R3Profile.ApplyChanges(bytes, weaponChanges);
+            R3LoadedValues readWeapon = R3Profile.Read(afterWeapon);
+            Assert(readWeapon.Characters[(int)R3CharacterId.Rance].WeaponId == 4 &&
+                readWeapon.Characters[(int)R3CharacterId.Rance].WeaponPower == 22 &&
+                readWeapon.Characters[(int)R3CharacterId.Rance].WeaponSpCost == 8,
+                "兰斯武器联动写入结果错误。");
+
+            R3CharacterDraft armorDraft = rance.ToDraft();
+            armorDraft.ArmorId = 3;
+            armorDraft.ArmorDefense = 10;
+            List<R3FieldChange> armorChanges =
+                R3Profile.BuildCharacterChanges(rance, armorDraft);
+            Assert(armorChanges.Count == 2 &&
+                armorChanges[0].Field == R3FieldId.CharacterArmor &&
+                armorChanges[1].Field == R3FieldId.CharacterArmorDefense,
+                "兰斯防具联动字段错误。");
+
+            R3CharacterDraft unknownDraft = rance.ToDraft();
+            unknownDraft.WeaponId = 99;
+            List<R3FieldChange> unknownChanges =
+                R3Profile.BuildCharacterChanges(rance, unknownDraft);
+            Assert(unknownChanges.Count == 1 &&
+                unknownChanges[0].Warning.Length > 0,
+                "未知武器编号没有保留并警告。");
+            R3LoadedValues unknownWritten = R3Profile.Read(
+                R3Profile.ApplyChanges(bytes, unknownChanges));
+            Assert(unknownWritten.Characters[0].WeaponId == 99,
+                "未知武器编号被自动改写。");
+
+            List<R3CharacterDraft> drafts = R3Profile.CreateOriginalDrafts(loaded);
+            drafts[0].WeaponId = 2;
+            drafts[0].WeaponPower = 5;
+            drafts[0].WeaponSpCost = 10;
+            R3DiagnosticResult mismatch = R3Diagnostics.Analyze(loaded, drafts);
+            R3DiagnosticIssue powerIssue = FindIssue(
+                mismatch, R3DiagnosticCode.WeaponPowerMismatch);
+            R3DiagnosticIssue spIssue = FindIssue(
+                mismatch, R3DiagnosticCode.WeaponSpCostMismatch);
+            Assert(powerIssue != null && powerIssue.CanAutoFix &&
+                spIssue != null && spIssue.CanAutoFix,
+                "武器联动值不一致没有生成可修复问题。");
+            R3RepairResult mismatchRepair = R3Diagnostics.Repair(loaded, drafts);
+            Assert(mismatchRepair.Changed &&
+                mismatchRepair.Drafts[0].WeaponPower == 9 &&
+                mismatchRepair.Drafts[0].WeaponSpCost == 12,
+                "武器联动值没有修复到规则值。");
+
+            drafts = R3Profile.CreateOriginalDrafts(loaded);
+            drafts[0].WeaponId = 99;
+            drafts[0].ArmorId = 98;
+            R3DiagnosticResult unknownGear = R3Diagnostics.Analyze(loaded, drafts);
+            R3DiagnosticIssue unknownWeapon = FindIssue(
+                unknownGear, R3DiagnosticCode.UnknownWeapon);
+            R3DiagnosticIssue unknownArmor = FindIssue(
+                unknownGear, R3DiagnosticCode.UnknownArmor);
+            Assert(unknownWeapon != null && !unknownWeapon.CanAutoFix &&
+                unknownArmor != null && !unknownArmor.CanAutoFix,
+                "未知装备编号没有列为人工确认。");
+            R3RepairResult unknownRepair = R3Diagnostics.Repair(loaded, drafts);
+            Assert(!unknownRepair.Changed &&
+                unknownRepair.Drafts[0].WeaponId == 99 &&
+                unknownRepair.Drafts[0].ArmorId == 98,
+                "未知装备编号被体检自动改写。");
+
+            drafts = R3Profile.CreateOriginalDrafts(loaded);
+            drafts[0].WeaponId = 8;
+            drafts[0].WeaponPower = 200;
+            drafts[0].WeaponSpCost = 20;
+            drafts[0].ArmorId = 6;
+            drafts[0].ArmorDefense = 50;
+            R3DiagnosticResult story = R3Diagnostics.Analyze(loaded, drafts);
+            int storyCount = 0;
+            for (int index = 0; index < story.Issues.Count; index++)
+            {
+                if (story.Issues[index].Code ==
+                    R3DiagnosticCode.StorySensitiveEquipment)
+                    storyCount++;
+            }
+            Assert(storyCount == 2 && story.AutoFixableCount == 0,
+                "后期剧情装备没有列为人工确认。");
+
+            byte[] shieldBytes = TestFixtures.BuildSystem38Save();
+            int pageOffset = ReadInt32(shieldBytes, SaveContainer.VarSysOffset);
+            TestFixtures.SetValue(
+                shieldBytes,
+                pageOffset,
+                R3Profile.GetCharacterDefinition(R3CharacterId.Rance).ShieldVariable,
+                99);
+            R3LoadedValues shieldLoaded = R3Profile.Read(
+                SaveContainer.FromBytes(shieldBytes));
+            R3DiagnosticResult shieldIssues = R3Diagnostics.Analyze(
+                shieldLoaded,
+                R3Profile.CreateOriginalDrafts(shieldLoaded));
+            R3DiagnosticIssue shieldIssue = FindIssue(
+                shieldIssues, R3DiagnosticCode.UnknownShield);
+            Assert(shieldIssue != null && !shieldIssue.CanAutoFix,
+                "未知盾牌编号没有列为只读人工确认。");
+
+            drafts = R3Profile.CreateOriginalDrafts(loaded);
+            R3CharacterId liaId = R3CharacterId.Lia;
+            drafts[(int)liaId].WeaponId = 2;
+            drafts[(int)liaId].WeaponPower = 100;
+            drafts[(int)liaId].WeaponSpCost = 5;
+            List<R3FieldChange> liaChanges = R3Profile.BuildCharacterChanges(
+                loaded.Characters[(int)liaId],
+                drafts[(int)liaId]);
+            Assert(liaChanges.Count == 2,
+                "莉娅女王之鞭不应自动改写必要气力。");
+            Assert(liaChanges[0].Warning.IndexOf("不会自动改写必要气力") >= 0,
+                "莉娅女王之鞭没有提示必要气力未核实。");
+            R3DiagnosticResult liaIssues = R3Diagnostics.Analyze(loaded, drafts);
+            R3DiagnosticIssue liaSpIssue = FindIssue(
+                liaIssues, R3DiagnosticCode.WeaponSpCostUnverified);
+            Assert(liaSpIssue != null && !liaSpIssue.CanAutoFix,
+                "莉娅女王之鞭未核实气力没有列为人工确认。");
+            R3RepairResult liaRepair = R3Diagnostics.Repair(loaded, drafts);
+            Assert(!liaRepair.Changed &&
+                liaRepair.Drafts[(int)liaId].WeaponSpCost == 5,
+                "莉娅未核实气力被体检自动改写。");
         }
 
         private static void TestBatchAtomicity()
