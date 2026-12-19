@@ -176,6 +176,6 @@ dist/            本地生成的发布 ZIP 与外部 SHA-256（不提交到 Git�
 
 本项目的程序源码和文档采用 [MIT License](LICENSE)。该许可只覆盖本修改器代码与文档，不授予《兰斯3》游戏本体、素材或商标的权利。
 
-界面结构与部分工程方案参考了同作者的 `rance2-trainer`（MIT）；R3 的存档格式、变量映射、成长规则和测试数据均独立实现与验证。
+界面结构与部分工程方案参考了同作者的 `rance2-trainer`（Copyright (c) 2026 Rance2 Trainer contributors，MIT License）；R3 的存档格式、变量映射、成长规则和测试数据均独立实现与验证。
 
 这是非官方爱好者工具，与 AliceSoft 及其关联公司无隶属、合作或背书关系。使用前请阅读 [DISCLAIMER.md](DISCLAIMER.md)。
