@@ -36,6 +36,10 @@ namespace R3Trainer.Tests
                 Console.WriteLine("itemsAndSettings=OK");
                 TestEquipmentRules();
                 Console.WriteLine("equipmentRules=OK");
+                TestStoryItems();
+                Console.WriteLine("storyItems=OK");
+                TestAdvancedVariables();
+                Console.WriteLine("advancedVariables=OK");
                 TestBatchAtomicity();
                 Console.WriteLine("batchAtomicity=OK");
                 Console.WriteLine("writerAndRestore=OK");
@@ -659,6 +663,19 @@ namespace R3Trainer.Tests
             Assert(loaded.Items.Count == 12, "物品目录数量不正确。");
             Assert(loaded.Settings.Count == 5, "设置目录数量不正确。");
             Assert(loaded.HealingHerb == 5, "世色癌初始值错误。");
+            int bulkQuantityCount = 0;
+            for (int index = 0; index < R3ItemCatalog.Items.Count; index++)
+            {
+                if (R3ItemCatalog.Items[index].SupportsBulkQuantity)
+                    bulkQuantityCount++;
+            }
+            Assert(
+                bulkQuantityCount == 8 &&
+                !R3ItemCatalog.FindByVariable(263).SupportsBulkQuantity &&
+                !R3ItemCatalog.FindByVariable(217).SupportsBulkQuantity &&
+                !R3ItemCatalog.FindByVariable(257).SupportsBulkQuantity &&
+                !R3ItemCatalog.FindByVariable(258).SupportsBulkQuantity,
+                "常用页批量数量分类不正确。");
 
             List<R3CharacterDraft> drafts = R3Profile.CreateOriginalDrafts(loaded);
             List<int> items = new List<int>(loaded.Items);
@@ -884,6 +901,284 @@ namespace R3Trainer.Tests
                 "莉娅未核实气力被体检自动改写。");
         }
 
+        private static void TestStoryItems()
+        {
+            int[] expectedVariables =
+            {
+                265, 266, 267, 446, 449, 478,
+                509, 444, 259, 216, 254, 204
+            };
+            HashSet<int> uniqueVariables = new HashSet<int>();
+            Assert(
+                R3StoryItemCatalog.Fields.Count == expectedVariables.Length,
+                "剧情物品目录数量不正确。");
+            for (int index = 0; index < expectedVariables.Length; index++)
+            {
+                R3StoryFieldDef definition = R3StoryItemCatalog.Fields[index];
+                Assert(
+                    definition.VariableIndex == expectedVariables[index] &&
+                    uniqueVariables.Add(definition.VariableIndex),
+                    "剧情物品变量映射或顺序不正确。");
+                Assert(
+                    R3Profile.GetKnownLabel(definition.VariableIndex)
+                        .IndexOf("剧情物品：" + definition.Name) >= 0,
+                    "剧情物品没有进入已知变量标签。");
+            }
+
+            byte[] originalBytes = TestFixtures.BuildSystem38Save();
+            SaveContainer original = SaveContainer.FromBytes(originalBytes);
+            R3LoadedValues loaded = R3Profile.Read(original);
+            Assert(
+                loaded.StoryItems.Count == expectedVariables.Length,
+                "剧情物品读取数量不正确。");
+
+            for (int index = 0; index < loaded.StoryItems.Count; index++)
+            {
+                Assert(loaded.StoryItems[index] == 0, "合成剧情物品初始值错误。");
+                List<int> storyDrafts = new List<int>(loaded.StoryItems);
+                storyDrafts[index] = 1;
+                List<R3FieldChange> changes = R3Profile.BuildAllChanges(
+                    loaded,
+                    loaded.Money,
+                    new List<int>(loaded.Items),
+                    new List<int>(loaded.Settings),
+                    storyDrafts,
+                    R3Profile.CreateOriginalDrafts(loaded));
+                R3StoryFieldDef definition = R3StoryItemCatalog.Fields[index];
+                Assert(
+                    changes.Count == 1 &&
+                    changes[0].Field == R3FieldId.StoryItem &&
+                    changes[0].VariableIndex == definition.VariableIndex,
+                    "剧情物品变更目标不正确。");
+                Assert(
+                    definition.IsRisky
+                        ? changes[0].Warning.Length > 0
+                        : changes[0].Warning.Length == 0,
+                    "剧情物品风险标记与警告不一致。");
+
+                SaveContainer proposed = R3Profile.ApplyChanges(
+                    originalBytes,
+                    changes);
+                R3LoadedValues written = R3Profile.Read(proposed);
+                Assert(
+                    written.StoryItems[index] == 1 &&
+                    loaded.StoryItems[index] == 0,
+                    "剧情物品写入或原值隔离不正确。");
+                if (index == 0)
+                {
+                    byte[] candidate = proposed.ToArray();
+                    AssertOnlyAllowedBytesChanged(
+                        originalBytes,
+                        candidate,
+                        ReadInt32(originalBytes, SaveContainer.VarSysOffset),
+                        changes);
+                }
+            }
+
+            List<R3FieldChange> legacyChanges = R3Profile.BuildAllChanges(
+                loaded,
+                loaded.Money,
+                new List<int>(loaded.Items),
+                new List<int>(loaded.Settings),
+                R3Profile.CreateOriginalDrafts(loaded));
+            Assert(
+                legacyChanges.Count == 0,
+                "旧入口无依据改写了剧情物品。");
+
+            byte[] unusualOldBytes = TestFixtures.BuildSystem38Save();
+            int pageOffset = ReadInt32(
+                unusualOldBytes,
+                SaveContainer.VarSysOffset);
+            TestFixtures.SetValue(unusualOldBytes, pageOffset, 265, 9);
+            R3LoadedValues unusualOld = R3Profile.Read(
+                SaveContainer.FromBytes(unusualOldBytes));
+            List<int> unusualOldDrafts =
+                new List<int>(unusualOld.StoryItems);
+            unusualOldDrafts[0] = 1;
+            List<R3FieldChange> unusualOldChanges = R3Profile.BuildAllChanges(
+                unusualOld,
+                unusualOld.Money,
+                new List<int>(unusualOld.Items),
+                new List<int>(unusualOld.Settings),
+                unusualOldDrafts,
+                R3Profile.CreateOriginalDrafts(unusualOld));
+            Assert(
+                unusualOldChanges.Count == 1 &&
+                unusualOldChanges[0].Warning.IndexOf("原值 9") >= 0,
+                "剧情物品非标准原值没有保留并警告。");
+
+            List<int> unusualNewDrafts = new List<int>(loaded.StoryItems);
+            unusualNewDrafts[0] = 9;
+            List<R3FieldChange> unusualNewChanges = R3Profile.BuildAllChanges(
+                loaded,
+                loaded.Money,
+                new List<int>(loaded.Items),
+                new List<int>(loaded.Settings),
+                unusualNewDrafts,
+                R3Profile.CreateOriginalDrafts(loaded));
+            Assert(
+                unusualNewChanges.Count == 1 &&
+                unusualNewChanges[0].Warning.IndexOf("不在已核实选项范围内") >= 0,
+                "剧情物品非标准新值没有警告。");
+
+            ExpectInvalid(
+                delegate
+                {
+                    List<int> invalidDrafts =
+                        new List<int>(loaded.StoryItems);
+                    invalidDrafts[0] = 65536;
+                    R3Profile.BuildAllChanges(
+                        loaded,
+                        loaded.Money,
+                        new List<int>(loaded.Items),
+                        new List<int>(loaded.Settings),
+                        invalidDrafts,
+                        R3Profile.CreateOriginalDrafts(loaded));
+                },
+                "剧情物品数值越界");
+        }
+
+        private static void TestAdvancedVariables()
+        {
+            byte[] originalBytes = TestFixtures.BuildSystem38Save();
+            SaveContainer original = SaveContainer.FromBytes(originalBytes);
+            SavePageInfo pageZero;
+            Assert(
+                original.TryGetPage(0, out pageZero) &&
+                pageZero.ValueCount == 65537,
+                "合成存档页 0 长度不符合测试前提。");
+            R3LoadedValues loaded = R3Profile.Read(original);
+            Assert(
+                loaded.PageZeroValueCount == pageZero.ValueCount,
+                "高级变量页长度没有随存档读取。");
+            List<R3FieldChange> normalChanges = R3Profile.BuildAllChanges(
+                loaded,
+                loaded.Money,
+                new List<int>(loaded.Items),
+                new List<int>(loaded.Settings),
+                new List<int>(loaded.StoryItems),
+                R3Profile.CreateOriginalDrafts(loaded));
+            Assert(normalChanges.Count == 0, "高级变量测试初始变更不为空。");
+
+            int unknownIndex = 0;
+            while (R3Profile.GetKnownLabel(unknownIndex).Length > 0)
+                unknownIndex++;
+            int oldValue = original.GetValue(0, unknownIndex);
+            int newValue = oldValue == 0 ? 1 : 0;
+            R3FieldChange unknown = R3Profile.BuildAdvancedVariableChange(
+                original,
+                unknownIndex,
+                newValue,
+                normalChanges);
+            Assert(
+                unknown != null &&
+                unknown.Field == R3FieldId.AdvancedVariable &&
+                unknown.Warning.IndexOf("没有已核实的脚本语义") >= 0,
+                "未知高级变量没有生成明确警告。");
+            SaveContainer unknownApplied = R3Profile.ApplyChanges(
+                originalBytes,
+                new List<R3FieldChange> { unknown });
+            Assert(
+                unknownApplied.GetValue(0, unknownIndex) == newValue &&
+                original.GetValue(0, unknownIndex) == oldValue,
+                "高级变量写入或原值隔离不正确。");
+            AssertOnlyAllowedBytesChanged(
+                originalBytes,
+                unknownApplied.ToArray(),
+                ReadInt32(originalBytes, SaveContainer.VarSysOffset),
+                new List<R3FieldChange> { unknown });
+
+            R3FieldChange same = R3Profile.BuildAdvancedVariableChange(
+                original,
+                unknownIndex,
+                oldValue,
+                normalChanges);
+            Assert(same == null, "高级变量同值草稿没有清除。");
+
+            R3FieldChange known = R3Profile.BuildAdvancedVariableChange(
+                original,
+                254,
+                1,
+                normalChanges);
+            Assert(
+                known != null &&
+                known.Warning.IndexOf("已有已确认含义") >= 0 &&
+                known.Warning.IndexOf("乘 10") >= 0,
+                "已知高级变量没有生成覆盖警告。");
+
+            int maximumIndex = pageZero.ValueCount - 1;
+            int maximumOld = original.GetValue(0, maximumIndex);
+            int maximumNew = maximumOld == 0 ? 1 : 0;
+            R3FieldChange maximum = R3Profile.BuildAdvancedVariableChange(
+                original,
+                maximumIndex,
+                maximumNew,
+                normalChanges);
+            Assert(maximum != null, "页 0 最后索引不能进入高级变量草稿。");
+            SaveContainer maximumApplied = R3Profile.ApplyChanges(
+                originalBytes,
+                new List<R3FieldChange> { maximum });
+            Assert(
+                maximumApplied.GetValue(0, maximumIndex) == maximumNew,
+                "页 0 最后索引没有按实际页长度写入。");
+
+            List<R3FieldChange> moneyChanges = R3Profile.BuildChanges(
+                loaded,
+                999,
+                5,
+                70);
+            ExpectInvalid(
+                delegate
+                {
+                    R3Profile.BuildAdvancedVariableChange(
+                        original,
+                        R3Profile.Money,
+                        1000,
+                        moneyChanges);
+                },
+                "高级变量与普通字段重复目标");
+            ExpectInvalid(
+                delegate
+                {
+                    R3Profile.BuildAdvancedVariableChange(
+                        original,
+                        -1,
+                        1,
+                        normalChanges);
+                },
+                "高级变量负索引");
+            ExpectInvalid(
+                delegate
+                {
+                    R3Profile.BuildAdvancedVariableChange(
+                        original,
+                        pageZero.ValueCount,
+                        1,
+                        normalChanges);
+                },
+                "高级变量页末尾越界索引");
+            ExpectInvalid(
+                delegate
+                {
+                    R3Profile.BuildAdvancedVariableChange(
+                        original,
+                        unknownIndex,
+                        -1,
+                        normalChanges);
+                },
+                "高级变量负值");
+            ExpectInvalid(
+                delegate
+                {
+                    R3Profile.BuildAdvancedVariableChange(
+                        original,
+                        unknownIndex,
+                        65536,
+                        normalChanges);
+                },
+                "高级变量超过 16 位");
+        }
+
         private static void TestBatchAtomicity()
         {
             byte[] bytes = TestFixtures.BuildSystem38Save();
@@ -971,12 +1266,38 @@ namespace R3Trainer.Tests
                 int item = values.HealingHerb == R3Profile.MaxUInt16
                     ? values.HealingHerb - 1
                     : values.HealingHerb + 1;
+                List<int> storyItems = new List<int>(values.StoryItems);
+                int storyIndex = 10;
+                storyItems[storyIndex] = values.StoryItems[storyIndex] == 0
+                    ? 1
+                    : 0;
+                List<int> itemDrafts = new List<int>(values.Items);
+                itemDrafts[R3ItemCatalog.HealingHerbIndex] = item;
                 List<R3FieldChange> changes = R3Profile.BuildAllChanges(
                     values,
                     money,
-                    item,
+                    itemDrafts,
+                    new List<int>(values.Settings),
+                    storyItems,
                     drafts);
-                Assert(changes.Count >= 5, "真实存档副本没有形成足够的联动改动。");
+                SavePageInfo realPageZero;
+                Assert(
+                    save.TryGetPage(0, out realPageZero),
+                    "真实存档副本缺少页 0。");
+                int maximumVariableIndex = realPageZero.ValueCount - 1;
+                int maximumValue = save.GetValue(0, maximumVariableIndex);
+                R3FieldChange advanced = R3Profile.BuildAdvancedVariableChange(
+                    save,
+                    maximumVariableIndex,
+                    maximumValue == 0 ? 1 : 0,
+                    changes);
+                Assert(
+                    advanced != null,
+                    "真实存档副本没有形成高级变量边界改动。");
+                changes.Add(advanced);
+                Assert(
+                    changes.Count >= 7,
+                    "真实存档副本没有形成足够的联动改动。");
 
                 SaveContainer proposed = R3Profile.ApplyChanges(original, changes);
                 byte[] candidate = proposed.ToArray();

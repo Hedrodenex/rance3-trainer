@@ -10,6 +10,8 @@ namespace R3Trainer.Rance3
         Money,
         Consumable,
         Setting,
+        StoryItem,
+        AdvancedVariable,
         CharacterLevel,
         CharacterExp,
         CharacterHp,
@@ -368,6 +370,8 @@ namespace R3Trainer.Rance3
         public int Money { get; private set; }
         public IList<int> Items { get; private set; }
         public IList<int> Settings { get; private set; }
+        public IList<int> StoryItems { get; private set; }
+        public int PageZeroValueCount { get; private set; }
         public IList<R3CharacterValues> Characters { get; private set; }
 
         public int HealingHerb
@@ -383,11 +387,15 @@ namespace R3Trainer.Rance3
             int money,
             IList<int> items,
             IList<int> settings,
+            IList<int> storyItems,
+            int pageZeroValueCount,
             IList<R3CharacterValues> characters)
         {
             Money = money;
             Items = items;
             Settings = settings;
+            StoryItems = storyItems;
+            PageZeroValueCount = pageZeroValueCount;
             Characters = characters;
         }
     }
@@ -576,11 +584,19 @@ namespace R3Trainer.Rance3
             List<int> settings = new List<int>();
             for (int index = 0; index < R3SettingCatalog.Settings.Count; index++)
                 settings.Add(save.GetValue(0, R3SettingCatalog.Settings[index].VariableIndex));
+            List<int> storyItems = new List<int>();
+            for (int index = 0; index < R3StoryItemCatalog.Fields.Count; index++)
+                storyItems.Add(save.GetValue(0, R3StoryItemCatalog.Fields[index].VariableIndex));
+            SavePageInfo pageZero;
+            if (!save.TryGetPage(0, out pageZero))
+                throw new InvalidDataException("存档中没有第 0 页数值变量。");
 
             return new R3LoadedValues(
                 save.GetValue(0, Money),
                 items.AsReadOnly(),
                 settings.AsReadOnly(),
+                storyItems.AsReadOnly(),
+                pageZero.ValueCount,
                 characters.AsReadOnly());
         }
 
@@ -640,6 +656,7 @@ namespace R3Trainer.Rance3
                 money,
                 items,
                 new List<int>(original.Settings),
+                new List<int>(original.StoryItems),
                 characterDrafts);
         }
 
@@ -652,10 +669,31 @@ namespace R3Trainer.Rance3
         {
             if (original == null)
                 throw new ArgumentNullException("original");
+            return BuildAllChanges(
+                original,
+                money,
+                itemDrafts,
+                settingDrafts,
+                new List<int>(original.StoryItems),
+                characterDrafts);
+        }
+
+        public static List<R3FieldChange> BuildAllChanges(
+            R3LoadedValues original,
+            int money,
+            IList<int> itemDrafts,
+            IList<int> settingDrafts,
+            IList<int> storyDrafts,
+            IList<R3CharacterDraft> characterDrafts)
+        {
+            if (original == null)
+                throw new ArgumentNullException("original");
             if (itemDrafts == null)
                 throw new ArgumentNullException("itemDrafts");
             if (settingDrafts == null)
                 throw new ArgumentNullException("settingDrafts");
+            if (storyDrafts == null)
+                throw new ArgumentNullException("storyDrafts");
             if (characterDrafts == null)
                 throw new ArgumentNullException("characterDrafts");
             if (characterDrafts.Count != characterDefinitions.Length)
@@ -664,10 +702,13 @@ namespace R3Trainer.Rance3
                 throw new ArgumentException("物品草稿数量与物品清单不一致。", "itemDrafts");
             if (settingDrafts.Count != R3SettingCatalog.Settings.Count)
                 throw new ArgumentException("设置草稿数量与设置清单不一致。", "settingDrafts");
+            if (storyDrafts.Count != R3StoryItemCatalog.Fields.Count)
+                throw new ArgumentException("剧情物品草稿数量与清单不一致。", "storyDrafts");
 
             List<R3FieldChange> changes = BuildMoneyChanges(original, money);
             changes.AddRange(BuildItemChanges(original, itemDrafts));
             changes.AddRange(BuildSettingChanges(original, settingDrafts));
+            changes.AddRange(BuildStoryItemChanges(original, storyDrafts));
             for (int index = 0; index < characterDefinitions.Length; index++)
             {
                 List<R3FieldChange> characterChanges = BuildCharacterChanges(
@@ -676,6 +717,70 @@ namespace R3Trainer.Rance3
                 changes.AddRange(characterChanges);
             }
             return changes;
+        }
+
+        public static R3FieldChange BuildAdvancedVariableChange(
+            SaveContainer original,
+            int variableIndex,
+            int newValue,
+            IList<R3FieldChange> existingChanges)
+        {
+            if (original == null)
+                throw new ArgumentNullException("original");
+            if (existingChanges == null)
+                throw new ArgumentNullException("existingChanges");
+            SavePageInfo page;
+            if (!original.TryGetPage(0, out page))
+                throw new InvalidDataException("存档中没有第 0 页数值变量。");
+            if (variableIndex < 0 || variableIndex >= page.ValueCount)
+            {
+                throw new ArgumentOutOfRangeException(
+                    "variableIndex",
+                    String.Format(
+                        "变量索引必须位于 0 到 {0}。",
+                        page.ValueCount - 1));
+            }
+            ValidateRawValue(newValue, "高级变量新值");
+            for (int index = 0; index < existingChanges.Count; index++)
+            {
+                if (existingChanges[index] != null &&
+                    existingChanges[index].VariableIndex == variableIndex)
+                {
+                    throw new InvalidDataException(String.Format(
+                        "VAR{0} 已在普通页面中编辑，不能同时在高级变量页修改。",
+                        variableIndex));
+                }
+            }
+
+            int oldValue = original.GetValue(0, variableIndex);
+            if (oldValue == newValue)
+                return null;
+
+            string knownLabel = GetKnownLabel(variableIndex);
+            string warning = knownLabel.Length > 0
+                ? String.Format(
+                    "该变量已有已确认含义（{0}）；通过高级变量写入可能覆盖普通页面管理或剧情状态，请确认。",
+                    knownLabel)
+                : "该变量没有已核实的脚本语义；写入未知变量可能破坏进度或存档逻辑。";
+            R3StoryFieldDef storyItem =
+                R3StoryItemCatalog.FindByVariable(variableIndex);
+            if (storyItem != null && storyItem.IsRisky)
+            {
+                warning = AppendWarning(
+                    warning,
+                    "剧情物品风险：" + storyItem.Explanation);
+            }
+            return new R3FieldChange(
+                R3FieldId.AdvancedVariable,
+                -1,
+                variableIndex,
+                String.Format(
+                    "高级变量 VAR{0}{1}",
+                    variableIndex,
+                    knownLabel.Length > 0 ? " · " + knownLabel : String.Empty),
+                oldValue,
+                newValue,
+                warning);
         }
 
         public static List<R3FieldChange> BuildCharacterChanges(
@@ -1006,6 +1111,9 @@ namespace R3Trainer.Rance3
 
             SaveContainer target = SaveContainer.FromBytes(originalBytes);
             EnsureRequiredFields(target);
+            SavePageInfo pageZero;
+            if (!target.TryGetPage(0, out pageZero))
+                throw new InvalidDataException("存档中没有第 0 页数值变量。");
             HashSet<int> targets = new HashSet<int>();
             for (int index = 0; index < changes.Count; index++)
             {
@@ -1013,7 +1121,8 @@ namespace R3Trainer.Rance3
                 if (change == null)
                     throw new ArgumentException("变更列表中包含空项。", "changes");
                 ValidateRawValue(change.NewValue, change.Name);
-                if (change.VariableIndex < 0 || change.VariableIndex > MaxUInt16)
+                if (change.VariableIndex < 0 ||
+                    change.VariableIndex >= pageZero.ValueCount)
                     throw new InvalidDataException("变更包含无效变量索引。");
                 if (!targets.Add(change.VariableIndex))
                     throw new InvalidDataException("同一变量在变更列表中出现了多次。");
@@ -1065,6 +1174,12 @@ namespace R3Trainer.Rance3
                         setting.Name,
                         setting.KindLabel);
                 }
+            }
+            for (int index = 0; index < R3StoryItemCatalog.Fields.Count; index++)
+            {
+                R3StoryFieldDef storyItem = R3StoryItemCatalog.Fields[index];
+                if (variableIndex == storyItem.VariableIndex)
+                    return "剧情物品：" + storyItem.Name;
             }
 
             for (int index = 0; index < characterDefinitions.Length; index++)
@@ -1207,6 +1322,58 @@ namespace R3Trainer.Rance3
             return changes;
         }
 
+        private static List<R3FieldChange> BuildStoryItemChanges(
+            R3LoadedValues original,
+            IList<int> storyDrafts)
+        {
+            List<R3FieldChange> changes = new List<R3FieldChange>();
+            for (int index = 0; index < R3StoryItemCatalog.Fields.Count; index++)
+            {
+                R3StoryFieldDef definition = R3StoryItemCatalog.Fields[index];
+                int value = storyDrafts[index];
+                ValidateRawValue(value, definition.Name);
+                int oldValue = original.StoryItems[index];
+                if (value == oldValue)
+                    continue;
+
+                string warning = String.Empty;
+                if (!definition.HasOption(value))
+                {
+                    warning = AppendWarning(
+                        warning,
+                        String.Format(
+                            "值 {0} 不在已核实选项范围内；会原样保存，但游戏可能按未知状态处理。",
+                            value));
+                }
+                if (!definition.HasOption(oldValue))
+                {
+                    warning = AppendWarning(
+                        warning,
+                        String.Format(
+                            "原值 {0} 不是标准选项；本次改动会覆盖该原值。",
+                            oldValue));
+                }
+                if (definition.IsRisky)
+                {
+                    warning = AppendWarning(
+                        warning,
+                        "风险提示：" + definition.Explanation);
+                }
+                changes.Add(new R3FieldChange(
+                    R3FieldId.StoryItem,
+                    -1,
+                    definition.VariableIndex,
+                    String.Format(
+                        "{0} VAR{1}",
+                        definition.Name,
+                        definition.VariableIndex),
+                    oldValue,
+                    value,
+                    warning));
+            }
+            return changes;
+        }
+
         private static R3FieldChange CreateCharacterChange(
             R3CharacterValues original,
             R3CharacterDraft draft,
@@ -1335,6 +1502,12 @@ namespace R3Trainer.Rance3
                 requiredMaximum = Math.Max(
                     requiredMaximum,
                     R3SettingCatalog.Settings[index].VariableIndex);
+            }
+            for (int index = 0; index < R3StoryItemCatalog.Fields.Count; index++)
+            {
+                requiredMaximum = Math.Max(
+                    requiredMaximum,
+                    R3StoryItemCatalog.Fields[index].VariableIndex);
             }
             for (int index = 0; index < characterDefinitions.Length; index++)
             {

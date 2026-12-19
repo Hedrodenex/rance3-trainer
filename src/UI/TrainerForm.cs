@@ -11,7 +11,7 @@ namespace R3Trainer.UI
 {
     internal sealed class TrainerForm : Form
     {
-        private const string AppVersion = "1.1.0";
+        private const string AppVersion = "1.2.0";
         internal const MessageBoxDefaultButton DestructiveDefaultButton =
             MessageBoxDefaultButton.Button2;
         private readonly Timer processTimer;
@@ -27,6 +27,11 @@ namespace R3Trainer.UI
         private NumericUpDown numMoney;
         private NumericUpDown numHealingHerb;
         private NumericUpDown[] itemInputs = new NumericUpDown[0];
+        private Button btnPartyVitalsFull;
+        private Button btnMoney9999;
+        private Button btnMoney50000;
+        private NumericUpDown numBulkItemQuantity;
+        private Button btnBulkItems;
         private ComboBox[] settingInputs = new ComboBox[0];
         private ComboBox cboEquipmentCharacter;
         private ComboBox cboEquipWeapon;
@@ -36,6 +41,9 @@ namespace R3Trainer.UI
         private Button btnMaxEquipment;
         private Button btnMaxEquipmentAll;
         private Label lblEquipmentNote;
+        private ComboBox[] storyInputs = new ComboBox[0];
+        private TextBox txtStoryDetail;
+        private Label lblStoryNote;
         private ComboBox cboCharacter;
         private Label lblCharacterMax;
         private Label lblCharLevel;
@@ -54,6 +62,13 @@ namespace R3Trainer.UI
         private Button btnFillExp;
         private ListView listVars;
         private TextBox txtVarFilter;
+        private NumericUpDown numAdvIndex;
+        private NumericUpDown numAdvValue;
+        private Label lblAdvCurrent;
+        private Label lblAdvMeaning;
+        private Label lblAdvDraft;
+        private Button btnAdvRead;
+        private Button btnAdvWrite;
         private ListView listDiagnostics;
         private Label lblDiagnosticSummary;
         private Button btnFixDiagnostics;
@@ -78,8 +93,11 @@ namespace R3Trainer.UI
         private List<R3SlotInfo> slots = new List<R3SlotInfo>();
         private string currentPath;
         private byte[] loadedBytes;
+        private SaveContainer loadedContainer;
         private R3LoadedValues loadedValues;
         private R3DiagnosticResult diagnosticResult;
+        private int? advancedDraftIndex;
+        private int advancedDraftValue;
         private List<KeyValuePair<int, ushort>> currentVariables =
             new List<KeyValuePair<int, ushort>>();
 
@@ -122,6 +140,23 @@ namespace R3Trainer.UI
                 SpCost = spCost;
                 HasSpCost = hasSpCost;
                 IsOriginalPlaceholder = isOriginalPlaceholder;
+                Label = label;
+            }
+
+            public override string ToString()
+            {
+                return Label;
+            }
+        }
+
+        private sealed class StoryChoice
+        {
+            public int Value { get; private set; }
+            public string Label { get; private set; }
+
+            public StoryChoice(int value, string label)
+            {
+                Value = value;
                 Label = label;
             }
 
@@ -261,8 +296,9 @@ namespace R3Trainer.UI
             BuildBasicPage(tabs);
             BuildCharacterPage(tabs);
             BuildEquipmentPage(tabs);
-            BuildVariablesPage(tabs);
+            BuildStoryPage(tabs);
             BuildDiagnosticsPage(tabs);
+            BuildAdvancedPage(tabs);
             BuildHistoryPage(tabs);
 
             TableLayoutPanel bottom = new TableLayoutPanel();
@@ -452,16 +488,167 @@ namespace R3Trainer.UI
             settingsFields.Controls.Add(settingNote, 0, R3SettingCatalog.Settings.Count);
             settingsFields.SetColumnSpan(settingNote, 2);
 
+            TableLayoutPanel quickArea = new TableLayoutPanel();
+            quickArea.Dock = DockStyle.Fill;
+            quickArea.Margin = new Padding(0);
+            quickArea.Padding = new Padding(0);
+            quickArea.ColumnCount = 1;
+            quickArea.RowCount = 2;
+            quickArea.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            quickArea.RowStyles.Add(new RowStyle(SizeType.Absolute, 112F));
+            quickArea.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            layout.Controls.Add(quickArea, 0, 1);
+            layout.SetColumnSpan(quickArea, 2);
+
+            GroupBox quickGroup = new GroupBox();
+            quickGroup.Text = "快捷草稿（只更新待保存值）";
+            quickGroup.Dock = DockStyle.Fill;
+            quickGroup.Margin = new Padding(0, 0, 0, 6);
+            quickGroup.Padding = new Padding(10, 5, 10, 5);
+            quickArea.Controls.Add(quickGroup, 0, 0);
+
+            TableLayoutPanel quickGrid = new TableLayoutPanel();
+            quickGrid.Dock = DockStyle.Fill;
+            quickGrid.Margin = new Padding(0);
+            quickGrid.Padding = new Padding(0);
+            quickGrid.ColumnCount = 3;
+            quickGrid.RowCount = 1;
+            quickGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 34F));
+            quickGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 28F));
+            quickGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38F));
+            quickGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            quickGroup.Controls.Add(quickGrid);
+
+            TableLayoutPanel partySection = new TableLayoutPanel();
+            partySection.Dock = DockStyle.Fill;
+            partySection.Margin = new Padding(0, 0, 12, 0);
+            partySection.Padding = new Padding(0);
+            partySection.ColumnCount = 1;
+            partySection.RowCount = 2;
+            partySection.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            partySection.RowStyles.Add(new RowStyle(SizeType.Absolute, 24F));
+            partySection.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            quickGrid.Controls.Add(partySection, 0, 0);
+
+            Label partyTitle = new Label();
+            partyTitle.Text = "队伍 HP/SP（全部已入队角色）";
+            partyTitle.Dock = DockStyle.Fill;
+            partyTitle.TextAlign = ContentAlignment.MiddleLeft;
+            partyTitle.Margin = new Padding(0);
+            partySection.Controls.Add(partyTitle, 0, 0);
+
+            btnPartyVitalsFull = new Button();
+            btnPartyVitalsFull.Text = "全队 HP/SP 回满";
+            btnPartyVitalsFull.Dock = DockStyle.Fill;
+            btnPartyVitalsFull.Margin = new Padding(0, 3, 0, 0);
+            btnPartyVitalsFull.Click += PartyVitalsFull_Click;
+            partySection.Controls.Add(btnPartyVitalsFull, 0, 1);
+
+            TableLayoutPanel moneySection = new TableLayoutPanel();
+            moneySection.Dock = DockStyle.Fill;
+            moneySection.Margin = new Padding(0, 0, 12, 0);
+            moneySection.Padding = new Padding(0);
+            moneySection.ColumnCount = 1;
+            moneySection.RowCount = 2;
+            moneySection.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            moneySection.RowStyles.Add(new RowStyle(SizeType.Absolute, 24F));
+            moneySection.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            quickGrid.Controls.Add(moneySection, 1, 0);
+
+            Label moneyTitle = new Label();
+            moneyTitle.Text = "金钱快捷值";
+            moneyTitle.Dock = DockStyle.Fill;
+            moneyTitle.TextAlign = ContentAlignment.MiddleLeft;
+            moneyTitle.Margin = new Padding(0);
+            moneySection.Controls.Add(moneyTitle, 0, 0);
+
+            TableLayoutPanel moneyButtons = new TableLayoutPanel();
+            moneyButtons.Dock = DockStyle.Fill;
+            moneyButtons.Margin = new Padding(0);
+            moneyButtons.Padding = new Padding(0);
+            moneyButtons.ColumnCount = 2;
+            moneyButtons.RowCount = 1;
+            moneyButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            moneyButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            moneyButtons.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            moneySection.Controls.Add(moneyButtons, 0, 1);
+
+            btnMoney9999 = new Button();
+            btnMoney9999.Text = "设为 9,999";
+            btnMoney9999.Dock = DockStyle.Fill;
+            btnMoney9999.Margin = new Padding(0, 3, 4, 0);
+            btnMoney9999.Click += MoneyPreset_Click;
+            moneyButtons.Controls.Add(btnMoney9999, 0, 0);
+
+            btnMoney50000 = new Button();
+            btnMoney50000.Text = "设为 50,000";
+            btnMoney50000.Dock = DockStyle.Fill;
+            btnMoney50000.Margin = new Padding(4, 3, 0, 0);
+            btnMoney50000.Click += MoneyPreset_Click;
+            moneyButtons.Controls.Add(btnMoney50000, 1, 0);
+
+            TableLayoutPanel itemBulkSection = new TableLayoutPanel();
+            itemBulkSection.Dock = DockStyle.Fill;
+            itemBulkSection.Margin = new Padding(0);
+            itemBulkSection.Padding = new Padding(0);
+            itemBulkSection.ColumnCount = 1;
+            itemBulkSection.RowCount = 2;
+            itemBulkSection.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            itemBulkSection.RowStyles.Add(new RowStyle(SizeType.Absolute, 24F));
+            itemBulkSection.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            quickGrid.Controls.Add(itemBulkSection, 2, 0);
+
+            Label itemBulkTitle = new Label();
+            itemBulkTitle.Text = "消耗品批量数量";
+            itemBulkTitle.Dock = DockStyle.Fill;
+            itemBulkTitle.TextAlign = ContentAlignment.MiddleLeft;
+            itemBulkTitle.Margin = new Padding(0);
+            itemBulkSection.Controls.Add(itemBulkTitle, 0, 0);
+
+            TableLayoutPanel itemBulkControls = new TableLayoutPanel();
+            itemBulkControls.Dock = DockStyle.Fill;
+            itemBulkControls.Margin = new Padding(0);
+            itemBulkControls.Padding = new Padding(0);
+            itemBulkControls.ColumnCount = 3;
+            itemBulkControls.RowCount = 1;
+            itemBulkControls.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            itemBulkControls.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 82F));
+            itemBulkControls.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            itemBulkControls.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            itemBulkSection.Controls.Add(itemBulkControls, 0, 1);
+
+            Label itemBulkTargetLabel = new Label();
+            itemBulkTargetLabel.Text = "目标";
+            itemBulkTargetLabel.AutoSize = true;
+            itemBulkTargetLabel.Anchor = AnchorStyles.Left;
+            itemBulkTargetLabel.Margin = new Padding(0, 0, 8, 0);
+            itemBulkControls.Controls.Add(itemBulkTargetLabel, 0, 0);
+
+            numBulkItemQuantity = new NumericUpDown();
+            numBulkItemQuantity.Minimum = 0;
+            numBulkItemQuantity.Maximum = 65535;
+            numBulkItemQuantity.Value = 99;
+            numBulkItemQuantity.Dock = DockStyle.Fill;
+            numBulkItemQuantity.Margin = new Padding(0, 4, 8, 4);
+            numBulkItemQuantity.TextAlign = HorizontalAlignment.Right;
+            itemBulkControls.Controls.Add(numBulkItemQuantity, 1, 0);
+
+            btnBulkItems = new Button();
+            btnBulkItems.Text = "批量填入";
+            btnBulkItems.Dock = DockStyle.Fill;
+            btnBulkItems.Margin = new Padding(0, 3, 0, 0);
+            btnBulkItems.Click += BulkItems_Click;
+            itemBulkControls.Controls.Add(btnBulkItems, 2, 0);
+
             Label bounds = new Label();
             bounds.Dock = DockStyle.Fill;
             bounds.TextAlign = ContentAlignment.TopLeft;
             bounds.Margin = new Padding(0, 0, 0, 0);
             bounds.Text =
-                "所有改动先经过统一差异预览，确认后生成 .bak 并原子写入；原始字段范围均为 0–65535，不静默截断。"
-                + "\r\n物品数量超过商店阈值只提示边界警告；超钢铁饮料原版只把 1 视为持有，其他原值会保留。"
-                + "\r\n最高属性装备配装只填草稿，可能涉及后期装备并影响剧情分支。";
-            layout.Controls.Add(bounds, 0, 1);
-            layout.SetColumnSpan(bounds, 2);
+                "快捷草稿只修改已入队角色 HP/SP、金钱与 8 项数量型战斗/回复消耗品；不会改等级、经验、装备或未入队角色。"
+                + "\r\n消耗品批量操作排除超钢铁饮料、回归木、经验药水与等级露水；所有结果仍可“还原字段”，保存前照常预览和警告。"
+                + "\r\n原始字段范围均为 0–65535，不静默截断；确认保存后仍生成 .bak 并原子写入。";
+            quickArea.Controls.Add(bounds, 0, 1);
         }
 
         private void AddItemNumericField(
@@ -818,31 +1005,278 @@ namespace R3Trainer.UI
             root.Controls.Add(lblEquipmentNote, 0, 3);
         }
 
-        private void BuildVariablesPage(TabControl tabs)
+        private void BuildStoryPage(TabControl tabs)
         {
-            TabPage varsPage = new TabPage("只读变量");
-            varsPage.Padding = new Padding(8);
+            TabPage storyPage = new TabPage("剧情物品");
+            storyPage.Padding = new Padding(10);
+            tabs.TabPages.Add(storyPage);
+
+            TableLayoutPanel root = new TableLayoutPanel();
+            root.Dock = DockStyle.Fill;
+            root.Margin = new Padding(0);
+            root.Padding = new Padding(0);
+            root.ColumnCount = 1;
+            root.RowCount = 4;
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 38F));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 66F));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 42F));
+            storyPage.Controls.Add(root);
+
+            Label intro = new Label();
+            intro.Dock = DockStyle.Fill;
+            intro.TextAlign = ContentAlignment.MiddleLeft;
+            intro.Margin = new Padding(0);
+            intro.Text =
+                "只开放 R3 脚本已核实的剧情物品枚举；分地图/事件作用域，未知原值不会被静默改写。";
+            root.Controls.Add(intro, 0, 0);
+
+            TableLayoutPanel groups = new TableLayoutPanel();
+            groups.Dock = DockStyle.Fill;
+            groups.Margin = new Padding(0);
+            groups.Padding = new Padding(0);
+            groups.ColumnCount = 2;
+            groups.RowCount = 1;
+            groups.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            groups.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            groups.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            root.Controls.Add(groups, 0, 1);
+
+            GroupBox leftGroup = new GroupBox();
+            leftGroup.Text = "钥匙与通行道具（按地图/事件作用域）";
+            leftGroup.Dock = DockStyle.Fill;
+            leftGroup.Margin = new Padding(0, 0, 8, 8);
+            leftGroup.Padding = new Padding(10, 4, 10, 6);
+            groups.Controls.Add(leftGroup, 0, 0);
+
+            TableLayoutPanel leftTable = new TableLayoutPanel();
+            leftTable.Dock = DockStyle.Fill;
+            leftTable.Margin = new Padding(0);
+            leftTable.Padding = new Padding(0);
+            leftTable.ColumnCount = 2;
+            leftTable.RowCount = 8;
+            leftTable.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 174F));
+            leftTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            for (int row = 0; row < 8; row++)
+                leftTable.RowStyles.Add(new RowStyle(SizeType.Absolute, 30F));
+            leftGroup.Controls.Add(leftTable);
+
+            GroupBox rightGroup = new GroupBox();
+            rightGroup.Text = "镜之碎片与特殊道具";
+            rightGroup.Dock = DockStyle.Fill;
+            rightGroup.Margin = new Padding(8, 0, 0, 8);
+            rightGroup.Padding = new Padding(10, 4, 10, 6);
+            groups.Controls.Add(rightGroup, 1, 0);
+
+            TableLayoutPanel rightTable = new TableLayoutPanel();
+            rightTable.Dock = DockStyle.Fill;
+            rightTable.Margin = new Padding(0);
+            rightTable.Padding = new Padding(0);
+            rightTable.ColumnCount = 2;
+            rightTable.RowCount = 5;
+            rightTable.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 174F));
+            rightTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            for (int row = 0; row < 4; row++)
+                rightTable.RowStyles.Add(new RowStyle(SizeType.Absolute, 30F));
+            rightTable.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            rightGroup.Controls.Add(rightTable);
+
+            storyInputs = new ComboBox[R3StoryItemCatalog.Fields.Count];
+            int rightRow = 0;
+            for (int index = 0; index < R3StoryItemCatalog.Fields.Count; index++)
+            {
+                R3StoryFieldDef definition = R3StoryItemCatalog.Fields[index];
+                TableLayoutPanel target = index < 8 ? leftTable : rightTable;
+                int row = index < 8 ? index : rightRow++;
+                Label label = new Label();
+                label.Text = String.Format(
+                    "{0} VAR{1}",
+                    definition.Name,
+                    definition.VariableIndex);
+                label.Dock = DockStyle.Fill;
+                label.TextAlign = ContentAlignment.MiddleLeft;
+                label.Margin = new Padding(0, 0, 4, 0);
+                target.Controls.Add(label, 0, row);
+
+                ComboBox combo = new ComboBox();
+                combo.DropDownStyle = ComboBoxStyle.DropDownList;
+                combo.Dock = DockStyle.Fill;
+                combo.Margin = new Padding(0, 3, 4, 3);
+                combo.SelectedIndexChanged += Story_SelectedIndexChanged;
+                target.Controls.Add(combo, 1, row);
+                storyInputs[index] = combo;
+            }
+
+            Label rightNote = new Label();
+            rightNote.Dock = DockStyle.Fill;
+            rightNote.TextAlign = ContentAlignment.TopLeft;
+            rightNote.Margin = new Padding(0, 4, 0, 0);
+            rightNote.Text =
+                "高风险项在差异预览和保存前会再次确认；非标准临时状态会保留原值，不会被静默覆盖。";
+            rightTable.Controls.Add(rightNote, 0, 4);
+            rightTable.SetColumnSpan(rightNote, 2);
+
+            txtStoryDetail = new TextBox();
+            txtStoryDetail.Dock = DockStyle.Fill;
+            txtStoryDetail.Multiline = true;
+            txtStoryDetail.ReadOnly = true;
+            txtStoryDetail.ScrollBars = ScrollBars.Vertical;
+            txtStoryDetail.TabStop = false;
+            txtStoryDetail.BackColor = SystemColors.Window;
+            txtStoryDetail.Margin = new Padding(0, 4, 0, 4);
+            root.Controls.Add(txtStoryDetail, 0, 2);
+
+            lblStoryNote = new Label();
+            lblStoryNote.Dock = DockStyle.Fill;
+            lblStoryNote.TextAlign = ContentAlignment.TopLeft;
+            lblStoryNote.Margin = new Padding(0, 4, 0, 0);
+            lblStoryNote.Text =
+                "所有改动先进入统一草稿和差异预览；保存含剧情物品的改动前会额外确认，默认“否”。";
+            root.Controls.Add(lblStoryNote, 0, 3);
+        }
+
+        private void BuildAdvancedPage(TabControl tabs)
+        {
+            TabPage varsPage = new TabPage("高级变量");
+            varsPage.Padding = new Padding(10);
             tabs.TabPages.Add(varsPage);
 
+            TableLayoutPanel root = new TableLayoutPanel();
+            root.Dock = DockStyle.Fill;
+            root.Margin = new Padding(0);
+            root.Padding = new Padding(0);
+            root.ColumnCount = 1;
+            root.RowCount = 3;
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 132F));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 38F));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            varsPage.Controls.Add(root);
+
+            GroupBox editGroup = new GroupBox();
+            editGroup.Text = "单值编辑（页 0，写入进入统一草稿）";
+            editGroup.Dock = DockStyle.Fill;
+            editGroup.Margin = new Padding(0, 0, 0, 8);
+            editGroup.Padding = new Padding(10, 6, 10, 6);
+            root.Controls.Add(editGroup, 0, 0);
+
+            TableLayoutPanel editLayout = new TableLayoutPanel();
+            editLayout.Dock = DockStyle.Fill;
+            editLayout.Margin = new Padding(0);
+            editLayout.Padding = new Padding(0);
+            editLayout.ColumnCount = 9;
+            editLayout.RowCount = 3;
+            editLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            editLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 84F));
+            editLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            editLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 90F));
+            editLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            editLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 82F));
+            editLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 82F));
+            editLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 140F));
+            editLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            editLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34F));
+            editLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 26F));
+            editLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            editGroup.Controls.Add(editLayout);
+
+            Label indexLabel = new Label();
+            indexLabel.Text = "索引";
+            indexLabel.AutoSize = true;
+            indexLabel.Anchor = AnchorStyles.Left;
+            indexLabel.Margin = new Padding(0, 0, 6, 0);
+            editLayout.Controls.Add(indexLabel, 0, 0);
+
+            numAdvIndex = new NumericUpDown();
+            numAdvIndex.Minimum = 0;
+            numAdvIndex.Maximum = 65536;
+            numAdvIndex.Dock = DockStyle.Fill;
+            numAdvIndex.Margin = new Padding(0, 4, 8, 4);
+            numAdvIndex.TextAlign = HorizontalAlignment.Right;
+            numAdvIndex.ValueChanged += AdvancedIndex_Changed;
+            editLayout.Controls.Add(numAdvIndex, 1, 0);
+
+            Label currentLabel = new Label();
+            currentLabel.Text = "当前值";
+            currentLabel.AutoSize = true;
+            currentLabel.Anchor = AnchorStyles.Left;
+            currentLabel.Margin = new Padding(0, 0, 6, 0);
+            editLayout.Controls.Add(currentLabel, 2, 0);
+
+            lblAdvCurrent = new Label();
+            lblAdvCurrent.Dock = DockStyle.Fill;
+            lblAdvCurrent.TextAlign = ContentAlignment.MiddleLeft;
+            lblAdvCurrent.Font = new Font(Font, FontStyle.Bold);
+            lblAdvCurrent.Margin = new Padding(0, 0, 8, 0);
+            lblAdvCurrent.Text = "--";
+            editLayout.Controls.Add(lblAdvCurrent, 3, 0);
+
+            Label newValueLabel = new Label();
+            newValueLabel.Text = "新值";
+            newValueLabel.AutoSize = true;
+            newValueLabel.Anchor = AnchorStyles.Left;
+            newValueLabel.Margin = new Padding(0, 0, 6, 0);
+            editLayout.Controls.Add(newValueLabel, 4, 0);
+
+            numAdvValue = new NumericUpDown();
+            numAdvValue.Minimum = 0;
+            numAdvValue.Maximum = 65535;
+            numAdvValue.Dock = DockStyle.Fill;
+            numAdvValue.Margin = new Padding(0, 4, 8, 4);
+            numAdvValue.TextAlign = HorizontalAlignment.Right;
+            editLayout.Controls.Add(numAdvValue, 5, 0);
+
+            btnAdvRead = new Button();
+            btnAdvRead.Text = "读取";
+            btnAdvRead.Dock = DockStyle.Fill;
+            btnAdvRead.Margin = new Padding(0, 3, 4, 3);
+            btnAdvRead.Click += delegate { UpdateAdvancedSelection(true); };
+            editLayout.Controls.Add(btnAdvRead, 6, 0);
+
+            btnAdvWrite = new Button();
+            btnAdvWrite.Text = "写入草稿";
+            btnAdvWrite.Dock = DockStyle.Fill;
+            btnAdvWrite.Margin = new Padding(0, 3, 0, 3);
+            btnAdvWrite.Click += AdvancedWrite_Click;
+            editLayout.Controls.Add(btnAdvWrite, 7, 0);
+
+            lblAdvMeaning = new Label();
+            lblAdvMeaning.Dock = DockStyle.Fill;
+            lblAdvMeaning.TextAlign = ContentAlignment.MiddleLeft;
+            lblAdvMeaning.Margin = new Padding(0);
+            lblAdvMeaning.Text = "加载存档后显示已知含义与风险。";
+            editLayout.Controls.Add(lblAdvMeaning, 0, 1);
+            editLayout.SetColumnSpan(lblAdvMeaning, 9);
+
+            lblAdvDraft = new Label();
+            lblAdvDraft.Dock = DockStyle.Fill;
+            lblAdvDraft.TextAlign = ContentAlignment.MiddleLeft;
+            lblAdvDraft.Margin = new Padding(0);
+            lblAdvDraft.Text = "尚无高级变量草稿。";
+            editLayout.Controls.Add(lblAdvDraft, 0, 2);
+            editLayout.SetColumnSpan(lblAdvDraft, 9);
+
             TableLayoutPanel varFilterPanel = new TableLayoutPanel();
-            varFilterPanel.Dock = DockStyle.Top;
-            varFilterPanel.Height = 38;
+            varFilterPanel.Dock = DockStyle.Fill;
+            varFilterPanel.Margin = new Padding(0);
             varFilterPanel.ColumnCount = 2;
             varFilterPanel.RowCount = 1;
             varFilterPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             varFilterPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             varFilterPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            root.Controls.Add(varFilterPanel, 0, 1);
 
             Label filterLabel = new Label();
-            filterLabel.Text = "筛选";
+            filterLabel.Text = "筛选（索引 / 数值 / 含义）";
             filterLabel.AutoSize = true;
             filterLabel.Anchor = AnchorStyles.Left;
-            filterLabel.Margin = new Padding(3, 0, 10, 0);
+            filterLabel.Margin = new Padding(0, 0, 10, 0);
             varFilterPanel.Controls.Add(filterLabel, 0, 0);
 
             txtVarFilter = new TextBox();
             txtVarFilter.Dock = DockStyle.Fill;
-            txtVarFilter.Margin = new Padding(0, 6, 0, 6);
+            txtVarFilter.Margin = new Padding(0, 5, 0, 5);
             txtVarFilter.TextChanged += VarFilter_Changed;
             varFilterPanel.Controls.Add(txtVarFilter, 1, 0);
 
@@ -856,8 +1290,8 @@ namespace R3Trainer.UI
             listVars.Columns.Add("变量", 110);
             listVars.Columns.Add("值", 100);
             listVars.Columns.Add("已确认含义", 420);
-            varsPage.Controls.Add(listVars);
-            varsPage.Controls.Add(varFilterPanel);
+            listVars.SelectedIndexChanged += VarList_SelectedIndexChanged;
+            root.Controls.Add(listVars, 0, 2);
         }
 
         private void BuildDiagnosticsPage(TabControl tabs)
@@ -1208,6 +1642,156 @@ namespace R3Trainer.UI
             UpdatePendingState();
         }
 
+        private void PartyVitalsFull_Click(object sender, EventArgs e)
+        {
+            if (loadedValues == null)
+                return;
+            List<string> skipped = new List<string>();
+            int changed = FillPresentPartyVitals(skipped);
+            if (changed > 0)
+            {
+                SetStatus(skipped.Count == 0
+                    ? String.Format(
+                        "已将 {0} 名已入队角色的 HP/SP 回满填入草稿，尚未写盘。",
+                        changed)
+                    : String.Format(
+                        "已将 {0} 名已入队角色的 HP/SP 回满填入草稿，{1} 名因等级无效已跳过。",
+                        changed,
+                        skipped.Count));
+            }
+            else if (skipped.Count > 0)
+            {
+                SetStatus("没有可回满的已入队角色；请先修正体检中标记的等级问题。");
+            }
+            else
+            {
+                SetStatus("所有已入队角色的 HP/SP 草稿已经是当前等级上限。");
+            }
+        }
+
+        private void MoneyPreset_Click(object sender, EventArgs e)
+        {
+            int target = ReferenceEquals(sender, btnMoney9999) ? 9999 : 50000;
+            ApplyMoneyPreset(target);
+        }
+
+        private void BulkItems_Click(object sender, EventArgs e)
+        {
+            if (loadedValues == null)
+                return;
+            ApplyBulkItemQuantity((int)numBulkItemQuantity.Value);
+        }
+
+        private int FillPresentPartyVitals(IList<string> skipped)
+        {
+            if (loadedValues == null)
+                return 0;
+            CaptureDisplayedCharacterDraft();
+            int changed = 0;
+            for (int index = 0; index < loadedValues.Characters.Count; index++)
+            {
+                R3CharacterValues character = loadedValues.Characters[index];
+                if (!character.IsPresent)
+                    continue;
+                R3CharacterDef definition = character.Definition;
+                R3CharacterDraft draft = characterDrafts[definition.Id];
+                if (draft.Level > definition.MaximumGrowthLevel)
+                {
+                    skipped.Add(definition.Name);
+                    continue;
+                }
+
+                long hpMaximum = definition.CalculateHpMax(draft.Level);
+                long spMaximum = definition.CalculateSpMax(draft.Level);
+                if (hpMaximum > R3Profile.MaxUInt16 ||
+                    spMaximum > R3Profile.MaxUInt16)
+                {
+                    skipped.Add(definition.Name);
+                    continue;
+                }
+
+                int hp = (int)hpMaximum;
+                int sp = (int)spMaximum;
+                bool characterChanged =
+                    draft.Hp != hp ||
+                    draft.Sp != sp ||
+                    (definition.HasStoredMaxima &&
+                        (draft.StoredHpMax != hp ||
+                            draft.StoredSpMax != sp));
+                draft.Hp = hp;
+                draft.Sp = sp;
+                if (definition.HasStoredMaxima)
+                {
+                    draft.StoredHpMax = hp;
+                    draft.StoredSpMax = sp;
+                }
+                if (characterChanged)
+                    changed++;
+            }
+
+            if (changed > 0)
+            {
+                updatingControls = true;
+                if (displayedCharacterId.HasValue)
+                    ApplyCharacterDraftToControls(displayedCharacterId.Value);
+                updatingControls = false;
+                RefreshDiagnostics();
+                UpdatePendingState();
+            }
+            return changed;
+        }
+
+        private void ApplyMoneyPreset(int target)
+        {
+            if (loadedValues == null)
+                return;
+            if (target < 0 || target > R3Profile.MaxUInt16)
+                throw new ArgumentOutOfRangeException("target");
+            CaptureDisplayedCharacterDraft();
+            updatingControls = true;
+            numMoney.Value = target;
+            updatingControls = false;
+            RefreshDiagnostics();
+            UpdatePendingState();
+            SetStatus(String.Format(
+                "金钱草稿已设为 {0}，尚未写盘。",
+                target));
+        }
+
+        private int ApplyBulkItemQuantity(int target)
+        {
+            if (loadedValues == null)
+                return 0;
+            if (target < 0 || target > R3Profile.MaxUInt16)
+                throw new ArgumentOutOfRangeException("target");
+            CaptureDisplayedCharacterDraft();
+            int changed = 0;
+            updatingControls = true;
+            for (int index = 0; index < R3ItemCatalog.Items.Count; index++)
+            {
+                R3ItemDef definition = R3ItemCatalog.Items[index];
+                if (!definition.SupportsBulkQuantity)
+                    continue;
+                if (itemInputs[index].Value != target)
+                {
+                    itemInputs[index].Value = target;
+                    changed++;
+                }
+            }
+            updatingControls = false;
+            RefreshDiagnostics();
+            UpdatePendingState();
+            SetStatus(changed > 0
+                ? String.Format(
+                    "已将 {0} 项数量型消耗品填为 {1}，尚未写盘。",
+                    changed,
+                    target)
+                : String.Format(
+                    "8 项数量型消耗品的草稿已经是 {0}。",
+                    target));
+            return changed;
+        }
+
         private void Setting_SelectedIndexChanged(object sender, EventArgs e)
         {
             if (updatingControls || loadedValues == null)
@@ -1292,6 +1876,144 @@ namespace R3Trainer.UI
         private void VarFilter_Changed(object sender, EventArgs e)
         {
             RefreshVariableList();
+        }
+
+        private void Story_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (updatingControls || loadedValues == null)
+                return;
+            int index = Array.IndexOf(storyInputs, sender as ComboBox);
+            if (index >= 0)
+                UpdateStoryDetail(index);
+            UpdatePendingState();
+        }
+
+        private void UpdateStoryDetail(int index)
+        {
+            if (loadedValues == null ||
+                index < 0 ||
+                index >= R3StoryItemCatalog.Fields.Count ||
+                index >= storyInputs.Length)
+                return;
+            R3StoryFieldDef definition = R3StoryItemCatalog.Fields[index];
+            StoryChoice choice = storyInputs[index].SelectedItem as StoryChoice;
+            string current = choice != null ? choice.ToString() : "未识别";
+            txtStoryDetail.Text =
+                definition.Name + " " + definition.VariableLabel
+                + " · 当前待保存：" + current + "\r\n"
+                + "作用域：" + definition.ScopeDetail + "\r\n"
+                + definition.Explanation
+                + (definition.IsRisky
+                    ? "\r\n风险提示：高风险项在预览和保存前会再次确认。"
+                    : String.Empty);
+        }
+
+        private void AdvancedIndex_Changed(object sender, EventArgs e)
+        {
+            if (updatingControls || loadedContainer == null)
+                return;
+            UpdateAdvancedSelection(false);
+        }
+
+        private void VarList_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (updatingControls || loadedContainer == null)
+                return;
+            if (listVars.SelectedItems.Count == 0)
+                return;
+            object tag = listVars.SelectedItems[0].Tag;
+            if (!(tag is int))
+                return;
+            updatingControls = true;
+            numAdvIndex.Value = (int)tag;
+            updatingControls = false;
+            UpdateAdvancedSelection(true);
+        }
+
+        private void AdvancedWrite_Click(object sender, EventArgs e)
+        {
+            if (loadedValues == null || loadedContainer == null)
+                return;
+            try
+            {
+                TryApplyAdvancedDraft();
+            }
+            catch (Exception ex)
+            {
+                ShowError("无法填入高级变量草稿", ex.Message);
+            }
+        }
+
+        private void UpdateAdvancedSelection(bool setNewValue)
+        {
+            if (loadedContainer == null || numAdvIndex == null)
+                return;
+            int index = (int)numAdvIndex.Value;
+            try
+            {
+                int current = loadedContainer.GetValue(0, index);
+                lblAdvCurrent.Text = current.ToString();
+                string meaning = R3Profile.GetKnownLabel(index);
+                lblAdvMeaning.Text = meaning.Length > 0
+                    ? "已知含义：" + meaning
+                    : "未知变量：没有已核实的脚本语义。";
+                lblAdvMeaning.ForeColor = meaning.Length > 0
+                    ? SystemColors.ControlText
+                    : Color.DarkOrange;
+                if (setNewValue)
+                    numAdvValue.Value = current;
+            }
+            catch (Exception)
+            {
+                lblAdvCurrent.Text = "--";
+                lblAdvMeaning.Text = "索引超出页 0 范围，不能读取。";
+                lblAdvMeaning.ForeColor = Color.Firebrick;
+                if (setNewValue)
+                    numAdvValue.Value = 0;
+            }
+        }
+
+        private void UpdateAdvancedDraftLabel()
+        {
+            if (lblAdvDraft == null)
+                return;
+            lblAdvDraft.Text = advancedDraftIndex.HasValue
+                ? String.Format(
+                    "待保存高级变量：VAR{0} = {1}",
+                    advancedDraftIndex.Value,
+                    advancedDraftValue)
+                : "尚无高级变量草稿。";
+        }
+
+        private void TryApplyAdvancedDraft()
+        {
+            if (loadedValues == null || loadedContainer == null)
+                return;
+            List<R3FieldChange> normalChanges = BuildNormalChanges();
+            int index = (int)numAdvIndex.Value;
+            int value = (int)numAdvValue.Value;
+            R3FieldChange change = R3Profile.BuildAdvancedVariableChange(
+                loadedContainer,
+                index,
+                value,
+                normalChanges);
+            if (change == null)
+            {
+                advancedDraftIndex = null;
+                advancedDraftValue = 0;
+                SetStatus("高级变量新值与当前值一致，已清除草稿。");
+            }
+            else
+            {
+                advancedDraftIndex = index;
+                advancedDraftValue = value;
+                SetStatus(String.Format(
+                    "高级变量 VAR{0} = {1} 已填入待保存草稿，尚未写盘。",
+                    index,
+                    value));
+            }
+            UpdateAdvancedDraftLabel();
+            UpdatePendingState();
         }
 
         private void LevelUp_Click(object sender, EventArgs e)
@@ -1488,6 +2210,20 @@ namespace R3Trainer.UI
                     MessageBoxIcon.Warning,
                     DestructiveDefaultButton);
                 if (warningAnswer != DialogResult.Yes)
+                    return;
+            }
+
+            if (ContainsStoryItemChange(changes))
+            {
+                DialogResult storyAnswer = MessageBox.Show(
+                    this,
+                    "检测到剧情物品改动，可能影响任务流程、门锁或剧情分支。\r\n"
+                    + "仍要继续到改动预览吗？",
+                    "剧情物品确认",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning,
+                    DestructiveDefaultButton);
+                if (storyAnswer != DialogResult.Yes)
                     return;
             }
 
@@ -1895,6 +2631,7 @@ namespace R3Trainer.UI
 
                 currentPath = Path.GetFullPath(path);
                 loadedBytes = bytes;
+                loadedContainer = save;
                 loadedValues = values;
                 PopulateEditor(values);
                 PopulateVariableList(save);
@@ -1922,7 +2659,16 @@ namespace R3Trainer.UI
             numMoney.Value = values.Money;
             for (int index = 0; index < itemInputs.Length; index++)
                 itemInputs[index].Value = values.Items[index];
+            numBulkItemQuantity.Value = 99;
             PopulateSettingInputs(values);
+            PopulateStoryInputs(values);
+            advancedDraftIndex = null;
+            advancedDraftValue = 0;
+            numAdvIndex.Maximum = Math.Max(0, values.PageZeroValueCount - 1);
+            numAdvIndex.Value = 0;
+            numAdvValue.Value = 0;
+            UpdateAdvancedSelection(true);
+            UpdateAdvancedDraftLabel();
             characterDrafts.Clear();
             cboCharacter.Items.Clear();
             cboEquipmentCharacter.Items.Clear();
@@ -1978,6 +2724,41 @@ namespace R3Trainer.UI
                 }
                 combo.SelectedIndex = selectedIndex;
             }
+        }
+
+        private void PopulateStoryInputs(R3LoadedValues values)
+        {
+            for (int index = 0; index < storyInputs.Length; index++)
+            {
+                ComboBox combo = storyInputs[index];
+                R3StoryFieldDef definition = R3StoryItemCatalog.Fields[index];
+                int currentValue = values.StoryItems[index];
+                combo.Items.Clear();
+                int selectedIndex = -1;
+                for (int optionIndex = 0;
+                    optionIndex < definition.Options.Count;
+                    optionIndex++)
+                {
+                    R3StoryOption option = definition.Options[optionIndex];
+                    combo.Items.Add(new StoryChoice(option.Value, option.ToString()));
+                    if (option.Value == currentValue)
+                        selectedIndex = combo.Items.Count - 1;
+                }
+                if (selectedIndex < 0)
+                {
+                    combo.Items.Insert(
+                        0,
+                        new StoryChoice(
+                            currentValue,
+                            String.Format(
+                                "未识别原值 {0}（保持原值）",
+                                currentValue)));
+                    selectedIndex = 0;
+                }
+                combo.SelectedIndex = selectedIndex;
+            }
+            if (storyInputs.Length > 0)
+                UpdateStoryDetail(0);
         }
 
         private void PopulateProgress(R3ProgressInfo progress)
@@ -2644,7 +3425,7 @@ namespace R3Trainer.UI
                     KeyValuePair<int, ushort> value = currentVariables[index];
                     string variableName = "VAR" + value.Key.ToString();
                     string label = R3Profile.GetKnownLabel(value.Key);
-                    string meaning = label.Length == 0 ? "未开放/只读" : label;
+                    string meaning = label.Length == 0 ? "未知变量（无已核实语义）" : label;
                     if (filter.Length > 0 &&
                         variableName.IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0 &&
                         value.Value.ToString().IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0 &&
@@ -2655,6 +3436,7 @@ namespace R3Trainer.UI
                     ListViewItem item = new ListViewItem(variableName);
                     item.SubItems.Add(value.Value.ToString());
                     item.SubItems.Add(meaning);
+                    item.Tag = value.Key;
                     listVars.Items.Add(item);
                 }
             }
@@ -2665,6 +3447,24 @@ namespace R3Trainer.UI
         }
 
         private List<R3FieldChange> BuildEditorChanges()
+        {
+            if (loadedValues == null)
+                return new List<R3FieldChange>();
+            List<R3FieldChange> changes = BuildNormalChanges();
+            if (advancedDraftIndex.HasValue && loadedContainer != null)
+            {
+                R3FieldChange advanced = R3Profile.BuildAdvancedVariableChange(
+                    loadedContainer,
+                    advancedDraftIndex.Value,
+                    advancedDraftValue,
+                    changes);
+                if (advanced != null)
+                    changes.Add(advanced);
+            }
+            return changes;
+        }
+
+        private List<R3FieldChange> BuildNormalChanges()
         {
             if (loadedValues == null)
                 return new List<R3FieldChange>();
@@ -2688,11 +3488,22 @@ namespace R3Trainer.UI
                         ? choice.Value
                         : loadedValues.Settings[index]);
             }
+            List<int> storyDrafts = new List<int>();
+            for (int index = 0; index < storyInputs.Length; index++)
+            {
+                StoryChoice choice =
+                    storyInputs[index].SelectedItem as StoryChoice;
+                storyDrafts.Add(
+                    choice != null
+                        ? choice.Value
+                        : loadedValues.StoryItems[index]);
+            }
             return R3Profile.BuildAllChanges(
                 loadedValues,
                 (int)numMoney.Value,
                 itemDrafts,
                 settingDrafts,
+                storyDrafts,
                 drafts);
         }
 
@@ -2739,15 +3550,26 @@ namespace R3Trainer.UI
             btnLevelTo.Enabled = canUseGrowth;
             btnFillExp.Enabled = canUseGrowth;
             numTargetLevel.Enabled = canUseGrowth;
-            bool equipmentEnabled = loadedValues != null && !running;
+            bool editorEnabled = loadedValues != null && !running;
             btnMaxEquipment.Enabled =
-                equipmentEnabled && displayedCharacterId.HasValue;
-            btnMaxEquipmentAll.Enabled = equipmentEnabled;
-            cboEquipmentCharacter.Enabled = equipmentEnabled;
+                editorEnabled && displayedCharacterId.HasValue;
+            btnMaxEquipmentAll.Enabled = editorEnabled;
+            cboEquipmentCharacter.Enabled = editorEnabled;
             cboEquipWeapon.Enabled =
-                equipmentEnabled && displayedCharacterId.HasValue;
+                editorEnabled && displayedCharacterId.HasValue;
             cboEquipArmor.Enabled =
-                equipmentEnabled && displayedCharacterId.HasValue;
+                editorEnabled && displayedCharacterId.HasValue;
+            btnPartyVitalsFull.Enabled = editorEnabled;
+            btnMoney9999.Enabled = editorEnabled;
+            btnMoney50000.Enabled = editorEnabled;
+            numBulkItemQuantity.Enabled = editorEnabled;
+            btnBulkItems.Enabled = editorEnabled;
+            for (int index = 0; index < storyInputs.Length; index++)
+                storyInputs[index].Enabled = editorEnabled;
+            numAdvIndex.Enabled = editorEnabled;
+            numAdvValue.Enabled = editorEnabled;
+            btnAdvRead.Enabled = editorEnabled;
+            btnAdvWrite.Enabled = editorEnabled;
             UpdateDiagnosticButtons();
             UpdateHistoryButtons(running);
         }
@@ -2779,19 +3601,47 @@ namespace R3Trainer.UI
             return builder.ToString();
         }
 
+        private static bool ContainsStoryItemChange(
+            IList<R3FieldChange> changes)
+        {
+            for (int index = 0; index < changes.Count; index++)
+            {
+                if (changes[index].Field == R3FieldId.StoryItem ||
+                    R3StoryItemCatalog.FindByVariable(
+                        changes[index].VariableIndex) != null)
+                    return true;
+            }
+            return false;
+        }
+
         private void ClearLoadedSlot()
         {
             currentPath = null;
             loadedBytes = null;
+            loadedContainer = null;
             loadedValues = null;
             displayedCharacterId = null;
+            advancedDraftIndex = null;
+            advancedDraftValue = 0;
             characterDrafts.Clear();
             updatingControls = true;
             numMoney.Value = 0;
             for (int index = 0; index < itemInputs.Length; index++)
                 itemInputs[index].Value = 0;
+            numBulkItemQuantity.Value = 99;
             for (int index = 0; index < settingInputs.Length; index++)
                 settingInputs[index].Items.Clear();
+            for (int index = 0; index < storyInputs.Length; index++)
+                storyInputs[index].Items.Clear();
+            if (txtStoryDetail != null)
+                txtStoryDetail.Text = String.Empty;
+            numAdvIndex.Maximum = 65536;
+            numAdvIndex.Value = 0;
+            numAdvValue.Value = 0;
+            lblAdvCurrent.Text = "--";
+            lblAdvMeaning.Text = "加载存档后显示已知含义与风险。";
+            lblAdvMeaning.ForeColor = SystemColors.ControlText;
+            lblAdvDraft.Text = "尚无高级变量草稿。";
             cboCharacter.Items.Clear();
             cboEquipmentCharacter.Items.Clear();
             cboEquipWeapon.Items.Clear();
@@ -2899,6 +3749,41 @@ namespace R3Trainer.UI
             UpdatePendingState();
         }
 
+        internal int ApplyBulkItemQuantityForTest(int target)
+        {
+            return ApplyBulkItemQuantity(target);
+        }
+
+        internal int ItemValueForTest(int itemIndex)
+        {
+            if (itemIndex < 0 || itemIndex >= itemInputs.Length)
+                return -1;
+            return (int)itemInputs[itemIndex].Value;
+        }
+
+        internal int FillPartyVitalsForTest(out string skippedNames)
+        {
+            List<string> skipped = new List<string>();
+            int changed = FillPresentPartyVitals(skipped);
+            skippedNames = String.Join("、", skipped.ToArray());
+            return changed;
+        }
+
+        internal int CharacterDraftHpForTest(R3CharacterId id)
+        {
+            return characterDrafts[id].Hp;
+        }
+
+        internal int CharacterDraftSpForTest(R3CharacterId id)
+        {
+            return characterDrafts[id].Sp;
+        }
+
+        internal void ApplyMoneyPresetForTest(int target)
+        {
+            ApplyMoneyPreset(target);
+        }
+
         internal void SetSettingValueForTest(int settingIndex, int value)
         {
             if (loadedValues == null ||
@@ -2929,6 +3814,52 @@ namespace R3Trainer.UI
             updatingControls = false;
             RefreshDiagnostics();
             UpdatePendingState();
+        }
+
+        internal void SetStoryValueForTest(int storyIndex, int value)
+        {
+            if (loadedValues == null ||
+                storyIndex < 0 ||
+                storyIndex >= storyInputs.Length)
+                return;
+            ComboBox combo = storyInputs[storyIndex];
+            int selectedIndex = -1;
+            for (int index = 0; index < combo.Items.Count; index++)
+            {
+                StoryChoice choice = combo.Items[index] as StoryChoice;
+                if (choice != null && choice.Value == value)
+                {
+                    selectedIndex = index;
+                    break;
+                }
+            }
+            if (selectedIndex < 0)
+            {
+                combo.Items.Insert(
+                    0,
+                    new StoryChoice(
+                        value,
+                        String.Format("测试值 {0}（保持）", value)));
+                selectedIndex = 0;
+            }
+            updatingControls = true;
+            combo.SelectedIndex = selectedIndex;
+            updatingControls = false;
+            UpdateStoryDetail(storyIndex);
+            RefreshDiagnostics();
+            UpdatePendingState();
+        }
+
+        internal void SetAdvancedVariableForTest(int variableIndex, int value)
+        {
+            if (loadedValues == null || loadedContainer == null)
+                return;
+            updatingControls = true;
+            numAdvIndex.Value = variableIndex;
+            numAdvValue.Value = value;
+            updatingControls = false;
+            UpdateAdvancedSelection(false);
+            TryApplyAdvancedDraft();
         }
 
         internal void SelectWeaponForTest(R3CharacterId id, int weaponId)
@@ -3052,6 +3983,37 @@ namespace R3Trainer.UI
             catch
             {
                 return -1;
+            }
+        }
+
+        internal int PendingWarningCountForTest()
+        {
+            try
+            {
+                List<R3FieldChange> changes = BuildEditorChanges();
+                int count = 0;
+                for (int index = 0; index < changes.Count; index++)
+                {
+                    if (changes[index].Warning.Length > 0)
+                        count++;
+                }
+                return count;
+            }
+            catch
+            {
+                return -1;
+            }
+        }
+
+        internal bool PendingRequiresStoryConfirmationForTest()
+        {
+            try
+            {
+                return ContainsStoryItemChange(BuildEditorChanges());
+            }
+            catch
+            {
+                return false;
             }
         }
 

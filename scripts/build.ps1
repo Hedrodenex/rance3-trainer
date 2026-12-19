@@ -27,6 +27,7 @@ $coreSources = @(
     (Join-Path $projectRoot 'src\Rance3\R3Items.cs'),
     (Join-Path $projectRoot 'src\Rance3\R3Switches.cs'),
     (Join-Path $projectRoot 'src\Rance3\R3Equipment.cs'),
+    (Join-Path $projectRoot 'src\Rance3\R3StoryItems.cs'),
     (Join-Path $projectRoot 'src\Rance3\R3Profile.cs'),
     (Join-Path $projectRoot 'src\Rance3\R3Progress.cs'),
     (Join-Path $projectRoot 'src\Rance3\R3Diagnostics.cs')

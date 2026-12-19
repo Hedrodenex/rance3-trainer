@@ -72,7 +72,7 @@ namespace R3Trainer.Tests
                     Require(form.AutoScaleMode == AutoScaleMode.None &&
                         form.AutoScaleDimensions == new SizeF(96F, 96F),
                         "主窗体没有使用 96 DPI 设计基准的手工缩放。");
-                    Require(form.Text == "兰斯3 存档修改器 1.1.0",
+                    Require(form.Text == "兰斯3 存档修改器 1.2.0",
                         "主窗体标题没有与 R2 的版本格式对齐：" + form.Text);
                     RequireNear(form.ClientSize.Width, (int)Math.Round(860 * scale), 5, "主窗体宽度");
                     RequireNear(form.ClientSize.Height, (int)Math.Round(650 * scale), 5, "主窗体高度");
@@ -91,10 +91,11 @@ namespace R3Trainer.Tests
                         tabs.TabPages[0].Text == "常用" &&
                         tabs.TabPages[1].Text == "角色" &&
                         tabs.TabPages[2].Text == "装备与属性" &&
-                        tabs.TabPages.Count == 6 &&
-                        tabs.TabPages[3].Text == "只读变量" &&
+                        tabs.TabPages.Count == 7 &&
+                        tabs.TabPages[3].Text == "剧情物品" &&
                         tabs.TabPages[4].Text == "体检与进度" &&
-                        tabs.TabPages[5].Text == "备份与恢复",
+                        tabs.TabPages[5].Text == "高级变量" &&
+                        tabs.TabPages[6].Text == "备份与恢复",
                         "标签页名称或顺序不正确。");
                     Require(top.Bottom <= tabs.Top + 1, "顶部区域与标签页发生重叠。");
                     Require(tabs.Bottom <= bottom.Top + 1, "标签页与底部按钮区发生重叠。");
@@ -116,6 +117,39 @@ namespace R3Trainer.Tests
                         money.Width >= (int)Math.Round(180 * scale) &&
                         herb.Width >= (int)Math.Round(55 * scale),
                         "基础资源输入框宽度不足。");
+                    Button partyVitals =
+                        GetPrivateField<Button>(form, "btnPartyVitalsFull");
+                    Button money9999 =
+                        GetPrivateField<Button>(form, "btnMoney9999");
+                    Button money50000 =
+                        GetPrivateField<Button>(form, "btnMoney50000");
+                    NumericUpDown bulkQuantity =
+                        GetPrivateField<NumericUpDown>(
+                            form,
+                            "numBulkItemQuantity");
+                    Button bulkItems =
+                        GetPrivateField<Button>(form, "btnBulkItems");
+                    Require(
+                        partyVitals.Width >=
+                            (int)Math.Round(180 * scale) &&
+                        money9999.Width >=
+                            (int)Math.Round(80 * scale) &&
+                        money50000.Width >=
+                            (int)Math.Round(80 * scale) &&
+                        bulkQuantity.Width >=
+                            (int)Math.Round(60 * scale) &&
+                        bulkItems.Width >=
+                            (int)Math.Round(85 * scale),
+                        String.Format(
+                            "快捷草稿控件宽度不足：party={0} money={1}/{2} qty={3} bulk={4}",
+                            partyVitals.Width,
+                            money9999.Width,
+                            money50000.Width,
+                            bulkQuantity.Width,
+                            bulkItems.Width));
+                    Require(
+                        bulkQuantity.Value == 99,
+                        "消耗品批量目标默认值不是 99。");
 
                     tabs.SelectedIndex = 1;
                     Application.DoEvents();
@@ -158,6 +192,68 @@ namespace R3Trainer.Tests
                         equipDetails.Columns.Count == 4 &&
                         equipDetails.Columns[3].Width >= (int)Math.Round(200 * scale),
                         "装备详情列表列宽不足。");
+                    tabs.SelectedIndex = 0;
+                    Application.DoEvents();
+
+                    tabs.SelectedIndex = 3;
+                    Application.DoEvents();
+                    ComboBox[] storyInputs =
+                        GetPrivateField<ComboBox[]>(form, "storyInputs");
+                    bool storyWidthsValid = storyInputs.Length == 12;
+                    for (int index = 0; index < storyInputs.Length; index++)
+                    {
+                        if (storyInputs[index].Width <
+                            (int)Math.Round(180 * scale))
+                        {
+                            storyWidthsValid = false;
+                            break;
+                        }
+                    }
+                    TextBox storyDetail =
+                        GetPrivateField<TextBox>(form, "txtStoryDetail");
+                    Require(
+                        storyWidthsValid &&
+                        storyDetail.Width >= (int)Math.Round(760 * scale),
+                        "剧情物品控件宽度不足。");
+                    tabs.SelectedIndex = 0;
+                    Application.DoEvents();
+
+                    tabs.SelectedIndex = 5;
+                    Application.DoEvents();
+                    NumericUpDown advIndex =
+                        GetPrivateField<NumericUpDown>(form, "numAdvIndex");
+                    NumericUpDown advValue =
+                        GetPrivateField<NumericUpDown>(form, "numAdvValue");
+                    Button advRead =
+                        GetPrivateField<Button>(form, "btnAdvRead");
+                    Button advWrite =
+                        GetPrivateField<Button>(form, "btnAdvWrite");
+                    Label advDraft =
+                        GetPrivateField<Label>(form, "lblAdvDraft");
+                    RequireNear(
+                        advIndex.Width,
+                        (int)Math.Round(76 * scale),
+                        3,
+                        "高级变量索引框宽度");
+                    RequireNear(
+                        advValue.Width,
+                        (int)Math.Round(74 * scale),
+                        3,
+                        "高级变量新值框宽度");
+                    RequireNear(
+                        advRead.Width,
+                        (int)Math.Round(78 * scale),
+                        3,
+                        "高级变量读取按钮宽度");
+                    RequireNear(
+                        advWrite.Width,
+                        (int)Math.Round(140 * scale),
+                        3,
+                        "高级变量写入按钮宽度");
+                    Require(
+                        advDraft.Width >= (int)Math.Round(650 * scale) &&
+                        advDraft.Height >= (int)Math.Round(24 * scale),
+                        "高级变量草稿状态区域尺寸不足。");
                     tabs.SelectedIndex = 0;
                     Application.DoEvents();
 

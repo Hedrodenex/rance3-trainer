@@ -46,6 +46,94 @@ namespace R3Trainer.Tests
                     Assert(form.DiagnosticIssueCountForTest == 0,
                         "合规合成存档初始体检出现误报。");
 
+                    form.ApplyMoneyPresetForTest(9999);
+                    Assert(
+                        form.PendingChangeCountForTest() == 1 &&
+                        form.CanSaveForTest,
+                        "金钱快捷预设没有进入待保存草稿。");
+                    form.ApplyMoneyPresetForTest(50000);
+                    Assert(
+                        form.PendingChangeCountForTest() == 1 &&
+                        form.CanSaveForTest,
+                        "第二个金钱快捷预设没有替换同一个草稿目标。");
+                    form.ResetFieldsForTest();
+
+                    int bulkChanged = form.ApplyBulkItemQuantityForTest(99);
+                    Assert(
+                        bulkChanged == 8 &&
+                        form.PendingChangeCountForTest() == 8 &&
+                        form.ItemValueForTest(0) == 99 &&
+                        form.ItemValueForTest(7) == 99,
+                        "数量型消耗品批量填入结果错误。");
+                    Assert(
+                        form.ItemValueForTest(5) == 0 &&
+                        form.ItemValueForTest(6) == 0 &&
+                        form.ItemValueForTest(10) == 0 &&
+                        form.ItemValueForTest(11) == 0,
+                        "批量操作改写了布尔或特殊机制道具。");
+                    form.ResetFieldsForTest();
+
+                    form.SetCharacterEditorValuesForTest(
+                        R3CharacterId.Rance,
+                        11,
+                        0,
+                        1,
+                        1);
+                    string partySkipped;
+                    int partyChanged =
+                        form.FillPartyVitalsForTest(out partySkipped);
+                    R3CharacterDef partyDefinition =
+                        R3Profile.GetCharacterDefinition(R3CharacterId.Rance);
+                    int expectedPartyHp =
+                        (int)partyDefinition.CalculateHpMax(11);
+                    int expectedPartySp =
+                        (int)partyDefinition.CalculateSpMax(11);
+                    Assert(
+                        partyChanged >= 1 &&
+                        partySkipped.Length == 0 &&
+                        form.CharacterDraftHpForTest(R3CharacterId.Rance) ==
+                            expectedPartyHp &&
+                        form.CharacterDraftSpForTest(R3CharacterId.Rance) ==
+                            expectedPartySp &&
+                        form.PendingChangeCountForTest() == 5,
+                        String.Format(
+                            "全队回满联动异常：changed={0} skipped={1} hp={2} sp={3} pending={4}",
+                            partyChanged,
+                            partySkipped,
+                            form.CharacterDraftHpForTest(R3CharacterId.Rance),
+                            form.CharacterDraftSpForTest(R3CharacterId.Rance),
+                            form.PendingChangeCountForTest()));
+                    Assert(
+                        form.DiagnosticIssueCountForTest == 0,
+                        "全队回满后出现误报体检问题。");
+                    form.ResetFieldsForTest();
+
+                    form.SetCharacterEditorValuesForTest(
+                        R3CharacterId.Shizuka,
+                        35,
+                        0,
+                        1,
+                        240);
+                    partyChanged = form.FillPartyVitalsForTest(out partySkipped);
+                    Assert(
+                        partyChanged == 0 &&
+                        form.CharacterDraftHpForTest(R3CharacterId.Shizuka) == 1,
+                        "全队回满修改了未入队角色。");
+                    form.ResetFieldsForTest();
+
+                    form.SetCharacterEditorValuesForTest(
+                        R3CharacterId.Rance,
+                        65535,
+                        0,
+                        0,
+                        0);
+                    partyChanged = form.FillPartyVitalsForTest(out partySkipped);
+                    Assert(
+                        partyChanged == 0 &&
+                        partySkipped.IndexOf("兰斯", StringComparison.Ordinal) >= 0,
+                        "全队回满没有跳过非法等级角色。");
+                    form.ResetFieldsForTest();
+
                     form.SetItemValueForTest(1, 7);
                     Assert(form.PendingChangeCountForTest() == 1,
                         "常用物品编辑没有进入待保存草稿。");
@@ -53,6 +141,64 @@ namespace R3Trainer.Tests
                     form.SetSettingValueForTest(3, 1);
                     Assert(form.PendingChangeCountForTest() == 1,
                         "汉化版省时开关没有进入待保存草稿。");
+                    form.ResetFieldsForTest();
+                    int riskStoryIndex = -1;
+                    for (int index = 0; index < R3StoryItemCatalog.Fields.Count; index++)
+                    {
+                        if (R3StoryItemCatalog.Fields[index].IsRisky)
+                        {
+                            riskStoryIndex = index;
+                            break;
+                        }
+                    }
+                    Assert(riskStoryIndex >= 0, "剧情物品目录没有风险项。");
+                    form.SetStoryValueForTest(riskStoryIndex, 1);
+                    Assert(
+                        form.PendingChangeCountForTest() == 1 &&
+                        form.PendingWarningCountForTest() == 1 &&
+                        form.PendingRequiresStoryConfirmationForTest(),
+                        "剧情物品风险选择没有进入草稿或生成警告。");
+                    form.ResetFieldsForTest();
+                    form.SetStoryValueForTest(0, 1);
+                    Assert(
+                        form.PendingChangeCountForTest() == 1 &&
+                        form.PendingWarningCountForTest() == 0 &&
+                        form.PendingRequiresStoryConfirmationForTest(),
+                        "普通剧情物品选择产生了误报或没有进入草稿。");
+                    form.ResetFieldsForTest();
+                    int unknownVariableIndex = 0;
+                    while (R3Profile.GetKnownLabel(unknownVariableIndex).Length > 0)
+                        unknownVariableIndex++;
+                    form.SetAdvancedVariableForTest(unknownVariableIndex, 7);
+                    Assert(
+                        form.PendingChangeCountForTest() == 1 &&
+                        form.PendingWarningCountForTest() == 1 &&
+                        !form.PendingRequiresStoryConfirmationForTest(),
+                        "未知高级变量没有进入草稿或生成警告。");
+                    form.ResetFieldsForTest();
+                    form.SetAdvancedVariableForTest(254, 1);
+                    Assert(
+                        form.PendingChangeCountForTest() == 1 &&
+                        form.PendingRequiresStoryConfirmationForTest(),
+                        "高级变量修改剧情物品时没有触发剧情确认。");
+                    form.ResetFieldsForTest();
+                    Assert(
+                        form.PendingChangeCountForTest() == 0,
+                        "还原字段没有清除高级变量草稿。");
+                    form.SetEditorValuesForTest(999, 5, 70);
+                    bool duplicateRejected = false;
+                    try
+                    {
+                        form.SetAdvancedVariableForTest(R3Profile.Money, 1000);
+                    }
+                    catch (InvalidDataException)
+                    {
+                        duplicateRejected = true;
+                    }
+                    Assert(
+                        duplicateRejected &&
+                        form.PendingChangeCountForTest() == 1,
+                        "高级变量没有拒绝已在普通页面修改的同一目标。");
                     form.ResetFieldsForTest();
                     form.SelectWeaponForTest(R3CharacterId.Rance, 4);
                     Assert(form.PendingChangeCountForTest() == 3,
@@ -182,7 +328,7 @@ namespace R3Trainer.Tests
                     form.ResetFieldsForTest();
                     form.SetEditorValuesForTest(999, 7, 69);
                     TabControl allTabs = FindTabControl(form);
-                    Assert(allTabs != null && allTabs.TabPages.Count == 6,
+                    Assert(allTabs != null && allTabs.TabPages.Count == 7,
                         "标签页数量不正确。");
                     for (int index = 0; index < allTabs.TabPages.Count; index++)
                     {
@@ -223,12 +369,16 @@ namespace R3Trainer.Tests
                             70,
                             90);
                         form.ApplyLevelUpForTest(R3CharacterId.Rance, 11);
+                        form.SetStoryValueForTest(riskStoryIndex, 1);
+                        form.SetAdvancedVariableForTest(
+                            unknownVariableIndex,
+                            7);
                         form.Show();
                         Application.DoEvents();
 
                         string prefix = Path.GetFullPath(args[1]);
                         TabControl tabs = FindTabControl(form);
-                        Assert(tabs != null && tabs.TabPages.Count == 6, "标签页数量不正确。");
+                        Assert(tabs != null && tabs.TabPages.Count == 7, "标签页数量不正确。");
                         for (int index = 0; index < tabs.TabPages.Count; index++)
                         {
                             tabs.SelectedIndex = index;
@@ -274,8 +424,9 @@ namespace R3Trainer.Tests
                 String.Empty,
                 "-character.png",
                 "-equipment.png",
-                "-vars.png",
+                "-story.png",
                 "-diagnostics.png",
+                "-advanced.png",
                 "-backup.png"
             };
             return Path.Combine(
