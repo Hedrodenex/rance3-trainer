@@ -18,7 +18,7 @@ namespace R3Trainer.UI
 
     internal sealed class TrainerForm : Form
     {
-        private const string AppVersion = "1.2.0";
+        private const string AppVersion = "1.2.1";
         internal const MessageBoxDefaultButton DestructiveDefaultButton =
             MessageBoxDefaultButton.Button2;
         private readonly Timer processTimer;

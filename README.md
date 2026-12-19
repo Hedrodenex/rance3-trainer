@@ -2,13 +2,13 @@
 
 `Rance3 Save Trainer` 是面向 xsystem35 版原版《兰斯3》的离线存档修改器。
 
-当前版本：`1.2.0`
+当前版本：`1.2.1`
 
-发布文件名：`Rance3Trainer-v1.2.0.zip`
+发布文件名：`Rance3Trainer-v1.2.1.zip`
 
 ## 下载与校验
 
-请从项目发布页下载 `Rance3Trainer-v1.2.0.zip` 及同名 `.sha256` 文件。压缩包内另有 `SHA256SUMS.txt`，可逐项核对可执行文件和文档。
+请从项目发布页下载 `Rance3Trainer-v1.2.1.zip` 及同名 `.sha256` 文件。压缩包内另有 `SHA256SUMS.txt`，可逐项核对可执行文件和文档。
 
 本工具没有使用 Authenticode 代码签名证书，Windows SmartScreen 可能显示“未知发布者”。请只从可信来源下载并核对 SHA-256。
 
@@ -161,6 +161,7 @@
 - 三种存档签名的合成样本解析与字节隔离测试；
 - 畸形签名、版本、偏移、长度、重叠区域和触发条件测试；
 - 角色成长、批量原子性、写盘、外部变化保护、历史快照与恢复、损坏快照标记和 R3 必需字段校验测试；
+- 未保存草稿的保存、放弃与取消分支，恢复快照按磁盘当前文件比较，以及损坏快照界面禁用测试；
 - 12 项物品、5 项设置、装备目录与联动值一致性、未知编号保留和剧情装备提示测试；
 - 12 项剧情物品映射、风险警告、非标准值与越界拒绝测试；
 - 高级变量动态索引、已知/未知警告、普通字段重复目标拒绝、页 0 最后索引 `65536` 隔离写盘测试；
@@ -183,7 +184,7 @@
 
 ```powershell
 pwsh -NoProfile -File .\scripts\build.ps1
-pwsh -NoProfile -File .\tests\Invoke-V120Tests.ps1
+pwsh -NoProfile -File .\tests\Invoke-V121Tests.ps1
 pwsh -NoProfile -File .\scripts\package.ps1 -SkipBuild
 pwsh -NoProfile -File .\scripts\verify-release.ps1
 pwsh -NoProfile -File .\scripts\verify-repo.ps1
@@ -197,7 +198,7 @@ pwsh -NoProfile -File .\scripts\verify-repo.ps1
 可以追加真实存档临时副本验证：
 
 ```powershell
-pwsh -NoProfile -File .\tests\Invoke-V120Tests.ps1 -RealSavePath "<已有存档路径>"
+pwsh -NoProfile -File .\tests\Invoke-V121Tests.ps1 -RealSavePath "<已有存档路径>"
 ```
 
 测试不修改指定的真实存档，只在系统临时目录复制并验证；结束后重新核对源文件 SHA-256。

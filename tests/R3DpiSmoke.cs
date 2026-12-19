@@ -72,7 +72,7 @@ namespace R3Trainer.Tests
                     Require(form.AutoScaleMode == AutoScaleMode.None &&
                         form.AutoScaleDimensions == new SizeF(96F, 96F),
                         "主窗体没有使用 96 DPI 设计基准的手工缩放。");
-                    Require(form.Text == "兰斯3 存档修改器 1.2.0",
+                    Require(form.Text == "兰斯3 存档修改器 1.2.1",
                         "主窗体标题没有与 R2 的版本格式对齐：" + form.Text);
                     RequireNear(form.ClientSize.Width, (int)Math.Round(860 * scale), 5, "主窗体宽度");
                     RequireNear(form.ClientSize.Height, (int)Math.Round(650 * scale), 5, "主窗体高度");
